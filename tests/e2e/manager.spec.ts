@@ -141,8 +141,9 @@ test("the owner's target sheet: a lead sets up a member's card, the member sees 
   await expect(lead.page.getByText("Target card saved")).toBeVisible();
   // the lead's Home shows the team, with Naresh's attainment
   await go(lead.page, "/home");
-  const team = lead.page.locator("[data-slot=team-performance]");
-  await expect(team.locator("tr", { hasText: "Naresh Kumar" })).toContainText("43.4%");
+  const graphics = lead.page.locator("[data-slot=targets-graphics]");
+  await expect(graphics.getByText("Team attainment")).toBeVisible();
+  await expect(graphics.getByText("Naresh Kumar")).toBeVisible(); // a bar of the team chart
   // the Targets list is the lead's team only
   await go(lead.page, "/targets?fy=2027");
   await expect(lead.page.locator("[data-slot=targets-list]")).toContainText("Naresh Kumar");
@@ -151,10 +152,11 @@ test("the owner's target sheet: a lead sets up a member's card, the member sees 
 
   const rep = await signedIn(browser, "rep2");
   await go(rep.page, "/home");
-  const mine = rep.page.locator("section[aria-label='Your targets']");
-  await expect(mine.locator("a", { hasText: "Attainment" }).locator("[data-slot=stat-value]")).toHaveText("43.4%");
-  await expect(mine.locator("a", { hasText: "Variable pay so far" }).locator("[data-slot=stat-value]")).toHaveText("8.69");
-  await mine.locator("a", { hasText: "GM target" }).click();
+  const tile = rep.page.locator("section[aria-label='Numbers'] a", { hasText: "Target attainment" });
+  await expect(tile.locator("[data-slot=stat-value]")).toHaveText("43.4%");
+  await expect(tile.locator("[data-slot=stat-note]")).toContainText("pay so far 8.69 L");
+  await expect(rep.page.locator("[data-slot=gauge-value]")).toHaveText("43.4%");
+  await tile.click();
   await expect(rep.page).toHaveURL(new RegExp(`/targets/${naresh}`));
   await expect(rep.page.getByRole("button", { name: /Save card|Create card/ })).toHaveCount(0); // read-only for the rep
   await rep.context.close();

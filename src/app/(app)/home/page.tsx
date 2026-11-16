@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { ArrowRight, BadgeCheck, CalendarClock, CalendarDays, Crosshair, Footprints, Inbox, IndianRupee, ListTodo, Percent, Target, Trophy, TriangleAlert } from "lucide-react";
+import { ArrowRight, BadgeCheck, CalendarClock, CalendarDays, Crosshair, Footprints, Inbox, ListTodo, Target, Trophy, TriangleAlert } from "lucide-react";
 import { requireActor } from "@/server/auth/actor";
 import { homeMetrics, myActions, type HomeWindow } from "@/server/services/metrics";
 import { homeTargets } from "@/server/services/targets";
@@ -15,7 +15,7 @@ import { SectionLabel } from "@/components/crm/section-label";
 import { StatTile } from "@/components/crm/stat-tile";
 import { FilterBar } from "@/components/crm/filter-bar";
 import { DealFilters } from "@/components/crm/deal-filters";
-import { BarChartCard, DonutCard, FlowCard, ChartCard } from "@/components/crm/charts";
+import { BarChartCard, DonutCard, FlowCard, ChartCard, GaugeCard } from "@/components/crm/charts";
 import { MetricStrip } from "@/components/crm/metric-row";
 import { ArrowLink } from "@/components/crm/link-arrow";
 import { StagePill, BU_SOLID } from "@/components/crm/pills";
@@ -94,56 +94,42 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
       </div>
 
       <SectionLabel note={`Open now, and the ${WINDOW_LABEL[window]} · every number opens its list`}>Sales</SectionLabel>
-      <section className="mb-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-3" aria-label="Numbers">
+      <section className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5" aria-label="Numbers">
         <StatTile label="Open pipeline" value={inr(m.kpis.openPipeline.value)} icon={Inbox} iconTone="blue" series={m.kpis.openPipeline.series} delta={{ pct: m.kpis.openPipeline.delta }} note={`${m.kpis.openPipeline.count} deals · ${m.kpis.openPipeline.opened} opened`} href={dealsHref({})} />
         <StatTile label={`Commit · ${m.period.quarter}`} value={inr(m.kpis.commitThisQuarter.value)} icon={Target} iconTone="green" tone={m.kpis.commitThisQuarter.target && m.kpis.commitThisQuarter.value >= m.kpis.commitThisQuarter.target ? "green" : "default"} series={m.kpis.commitThisQuarter.series} note={m.kpis.commitThisQuarter.target ? `of ${inr(m.kpis.commitThisQuarter.target)} target` : `${m.kpis.commitThisQuarter.count} deals`} href={dealsHref({ forecast: "COMMIT", period: "this-q" })} />
-        <StatTile label={`Won · ${m.period.fy}`} value={inr(m.kpis.wonFytd.value)} icon={Trophy} iconTone="blue" series={m.kpis.wonFytd.series} delta={{ pct: m.kpis.wonFytd.delta }} note={m.kpis.wonFytd.target ? `${Math.round((m.kpis.wonFytd.value / m.kpis.wonFytd.target) * 100)}% of ${inr(m.kpis.wonFytd.target)}` : `${m.kpis.wonFytd.count} deals`} href={`/deals${queryString(q, { stage: "CLOSED_WON", period: "this-fy", days: null })}`} />
+        <StatTile label={`Won · ${m.period.fy}`} value={inr(m.kpis.wonFytd.value)} icon={Trophy} iconTone="blue" series={m.kpis.wonFytd.series} delta={{ pct: m.kpis.wonFytd.delta }} note={`${m.kpis.wonFytd.count} won · win rate ${m.kpis.winRate.pct === null ? "—" : `${m.kpis.winRate.pct}%`}`} href={`/deals${queryString(q, { stage: "CLOSED_WON", period: "this-fy", days: null })}`} />
         <StatTile label="Past close date" value={m.kpis.pastClose.count} tone={m.kpis.pastClose.count ? "red" : "default"} icon={TriangleAlert} iconTone="red" series={m.kpis.pastClose.series} note={m.kpis.pastClose.count ? `${inr(m.kpis.pastClose.value)} to re-date or close` : "every open deal is in date"} href={attentionHref({ past_close: "true" })} />
-        <StatTile label={`Win rate · ${m.period.fy}`} value={m.kpis.winRate.pct === null ? "—" : `${m.kpis.winRate.pct}%`} icon={BadgeCheck} iconTone="green" note={`${m.kpis.winRate.won} won · ${m.kpis.winRate.lost} lost (by close date)`} href={`/deals${queryString(q, { stage: "CLOSED_WON", period: "this-fy", days: null })}`} />
-        <StatTile label="Avg expected GM" value={m.kpis.avgGm.pct === null ? "—" : `${m.kpis.avgGm.pct}%`} tone={gmAmber(m.kpis.avgGm.pct) ? "amber" : "default"} icon={Percent} iconTone="amber" delta={m.kpis.avgGm.delta === null ? null : { pct: m.kpis.avgGm.delta }} note={`${m.kpis.avgGm.count} costed deals · review the margins`} href="/reviews" />
+        <StatTile label="Target attainment" value={targets.own?.totals.overallPct ? `${targets.own.totals.overallPct}%` : "—"} tone={targets.own?.totals.overallPct && Number(targets.own.totals.overallPct) >= 100 ? "green" : "default"} icon={Crosshair} iconTone="amber" note={targets.own ? `${lakh(targets.own.totals.actualTotal)} of ${lakh(targets.own.totals.targetTotal)} L GM · pay so far ${lakh(targets.own.totals.totalPayout)} L` : targets.canSet ? "no target card yet: set one up" : "no target card yet"} href={targets.own ? `/targets/${actor.id}?fy=${fiscalYear}` : "/targets"} />
       </section>
 
-      <SectionLabel note={targets.own ? `GM against your target card · ${targets.fyLabel} · amounts in ₹ lakh` : `No target card for ${targets.fyLabel} yet`}>Your targets</SectionLabel>
-      {targets.own ? (
-        <section className="mb-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Your targets">
-          <StatTile label="GM target" value={lakh(targets.own.totals.targetTotal)} icon={Crosshair} iconTone="blue" note={`${targets.own.lines.length} line${targets.own.lines.length === 1 ? "" : "s"} · pool ${lakh(targets.own.variablePool)} L`} href={`/targets/${actor.id}?fy=${fiscalYear}`} />
-          <StatTile label="GM actual" value={lakh(targets.own.totals.actualTotal)} icon={IndianRupee} iconTone="green" note={targets.own.actualSource === "ZOHO" ? "from Zoho Books billings" : targets.own.actualSource === "CRM" ? "estimated from closed-won deals" : targets.own.actualSource === "MANUAL" ? "entered by your manager" : "nothing billed yet"} href={`/targets/${actor.id}?fy=${fiscalYear}`} />
-          <StatTile label="Attainment" value={targets.own.totals.overallPct === null ? "—" : `${targets.own.totals.overallPct}%`} tone={targets.own.totals.overallPct !== null && Number(targets.own.totals.overallPct) >= 100 ? "green" : "default"} icon={Percent} iconTone="amber" note={targets.own.lines.filter((l) => l.attainmentPct !== null).map((l) => `${l.label} ${l.attainmentPct}%`).slice(0, 3).join(" · ") || "no line has an actual yet"} href={`/targets/${actor.id}?fy=${fiscalYear}`} />
-          <StatTile label="Variable pay so far" value={lakh(targets.own.totals.totalPayout)} icon={Trophy} iconTone="green" note={Number(targets.own.totals.accelerator1) + Number(targets.own.totals.accelerator2) > 0 ? "including accelerators" : "base payout; accelerators above 100%"} href={`/targets/${actor.id}?fy=${fiscalYear}`} />
-        </section>
-      ) : (
-        <div className="mb-8 rounded-2xl border border-border bg-card px-5 py-4 text-sm text-muted-foreground shadow-card">{targets.canSet ? <>Set up target cards under <Link href="/targets" className="text-link hover:underline">Targets</Link>: GM per business unit, the team row for leaders, and the variable pool.</> : "Your manager has not set up your target card for this year yet."}</div>
-      )}
-      {targets.team.length > 0 && (
-        <>
-          <SectionLabel note={`Your team's cards · ${targets.fyLabel} · a row opens the card`}>Team performance</SectionLabel>
-          <div className="mb-8 overflow-hidden rounded-2xl border border-border bg-card shadow-card">
-            <table className="w-full text-sm" data-slot="team-performance">
-              <thead className="border-b border-border bg-background text-left text-xs text-muted-foreground">
-                <tr><th className="px-5 py-2.5 font-medium">Sales person</th><th className="px-3 py-2.5 text-right font-medium">GM target (₹L)</th><th className="px-3 py-2.5 text-right font-medium">GM actual (₹L)</th><th className="px-3 py-2.5 text-right font-medium">Attainment</th><th className="px-5 py-2.5 text-right font-medium">Variable pay (₹L)</th></tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {targets.team.map((t) => (
-                  <tr key={t.userId} className="hover:bg-muted/40">
-                    <td className="px-5 py-2.5"><Link href={`/targets/${t.userId}?fy=${fiscalYear}`} className="font-medium hover:text-link">{t.fullName}</Link>{t.isLeader && <span className="ml-2 text-xs text-muted-foreground">team lead</span>}</td>
-                    <td className="px-3 py-2.5 text-right tabular">{t.targetTotal === null ? <span className="text-muted-foreground">no card</span> : lakh(t.targetTotal)}</td>
-                    <td className="px-3 py-2.5 text-right tabular">{t.actualTotal === null ? "—" : lakh(t.actualTotal)}</td>
-                    <td className={cn("px-3 py-2.5 text-right font-medium tabular", t.overallPct !== null && Number(t.overallPct) >= 100 ? "text-tint-green-foreground" : t.overallPct !== null && Number(t.overallPct) < 50 ? "text-tint-amber-foreground" : "")}>{t.overallPct === null ? "—" : `${t.overallPct}%`}</td>
-                    <td className="px-5 py-2.5 text-right tabular">{t.totalPayout === null ? "—" : lakh(t.totalPayout)}</td>
-                  </tr>
-                ))}
-                <tr className="bg-muted/40 font-semibold">
-                  <td className="px-5 py-2.5">Team</td>
-                  <td className="px-3 py-2.5 text-right tabular">{lakh(targets.team.reduce((a, t) => a + Number(t.targetTotal ?? 0), 0))}</td>
-                  <td className="px-3 py-2.5 text-right tabular">{lakh(targets.team.reduce((a, t) => a + Number(t.actualTotal ?? 0), 0))}</td>
-                  <td className="px-3 py-2.5 text-right tabular">{(() => { const tt = targets.team.reduce((a, t) => a + Number(t.targetTotal ?? 0), 0); const aa = targets.team.reduce((a, t) => a + Number(t.actualTotal ?? 0), 0); return tt ? `${((aa / tt) * 100).toFixed(1)}%` : "—"; })()}</td>
-                  <td className="px-5 py-2.5 text-right tabular">{lakh(targets.team.reduce((a, t) => a + Number(t.totalPayout ?? 0), 0))}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </>
-      )}
+      <div className={cn("mb-6 grid gap-6", targets.team.length > 0 ? "xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)]" : "xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]")} data-slot="targets-graphics">
+        <GaugeCard
+          title={`Target attainment · ${targets.fyLabel}`}
+          description={targets.own ? (targets.own.actualSource === "ZOHO" ? "GM billed (Zoho Books) against your card; the band fills to 200%, with the accelerator marks" : targets.own.actualSource === "CRM" ? "GM against your card, estimated from closed-won deals until Zoho Books is synced" : targets.own.actualSource === "MANUAL" ? "GM against your card, as entered by your manager" : "Nothing billed against your card yet") : targets.canSet ? "No card for you this year; set cards up under Targets" : "Your manager has not set up your card for this year yet"}
+          pct={targets.own?.totals.overallPct ? Number(targets.own.totals.overallPct) : null}
+          centreLabel={targets.own ? `pay so far ${lakh(targets.own.totals.totalPayout)} L` : undefined}
+          lines={(targets.own?.lines ?? []).map((l) => ({ key: l.id, label: l.label, pct: l.attainmentPct === null ? null : Number(l.attainmentPct), detail: `${l.actual === null ? "—" : lakh(l.actual)} / ${lakh(l.target)} L`, href: `/targets/${actor.id}?fy=${fiscalYear}` }))}
+          action={<ArrowLink href={targets.own ? `/targets/${actor.id}?fy=${fiscalYear}` : "/targets"}>{targets.own ? "My card" : "Targets"}</ArrowLink>}
+        />
+        <DonutCard
+          title="GM by line"
+          description={targets.own ? "Where this year's GM has come from, against each line's target" : "Target card lines and the GM each has brought in"}
+          data={(targets.own?.lines ?? []).filter((l) => l.actual !== null && Number(l.actual) > 0).map((l, i) => ({ key: l.id, label: l.label, value: Number(l.actual), colour: l.kind === "BU" ? ["var(--chart-1)", "var(--chart-3)", "var(--chart-6)", "var(--chart-7)", "var(--chart-5)"][i % 5] : l.kind === "TEAM" ? "var(--chart-2)" : "var(--chart-4)", href: `/targets/${actor.id}?fy=${fiscalYear}` }))}
+          unit="money"
+          centre={{ value: targets.own ? lakh(targets.own.totals.actualTotal) : "—", label: "₹ L GM so far" }}
+          footer={targets.own ? <>Target <span className="font-medium text-foreground">{lakh(targets.own.totals.targetTotal)} L</span> · pool <span className="font-medium text-foreground">{lakh(targets.own.variablePool)} L</span>{Number(targets.own.totals.accelerator1) + Number(targets.own.totals.accelerator2) > 0 ? " · accelerators earned" : " · accelerators above 100%"}</> : undefined}
+        />
+        {targets.team.length > 0 && (
+          <BarChartCard
+            title="Team attainment"
+            description={`Each member's GM against their card · ${targets.fyLabel}; a bar opens the card`}
+            unit="pct"
+            data={targets.team.map((t) => ({ key: t.userId, label: t.fullName, value: t.overallPct === null ? 0 : Math.max(0, Number(t.overallPct)), count: 1 }))}
+            link={{ base: "/targets", suffix: `?fy=${fiscalYear}` }}
+            footer={(() => { const tt = targets.team.reduce((a, t) => a + Number(t.targetTotal ?? 0), 0); const aa = targets.team.reduce((a, t) => a + Number(t.actualTotal ?? 0), 0); const noCard = targets.team.filter((t) => t.targetTotal === null).length; return <>Team <span className="font-medium text-foreground">{tt ? `${((aa / tt) * 100).toFixed(1)}%` : "—"}</span> · {lakh(aa)} of {lakh(tt)} L{noCard ? ` · ${noCard} without a card` : ""}</>; })()}
+          />
+        )}
+      </div>
 
       <div className="mb-6 grid gap-6 xl:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)]">
         <FlowCard
@@ -194,7 +180,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
               </Link>
             ))}
           </div>
-          <div className="mt-6 flex items-center gap-2 text-sm text-muted-foreground"><BadgeCheck className="size-4 text-tint-green-foreground" />{m.todo.approvals ? `${m.todo.approvals} waiting on you` : "Nothing waiting on you"}</div>
+          <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground"><span className="inline-flex items-center gap-2"><BadgeCheck className="size-4 text-tint-green-foreground" />{m.todo.approvals ? `${m.todo.approvals} waiting on you` : "Nothing waiting on you"}</span><Link href="/reviews" className={cn("hover:text-link", gmAmber(m.kpis.avgGm.pct) && "font-medium text-tint-amber-foreground")}>Avg expected GM {m.kpis.avgGm.pct === null ? "—" : `${m.kpis.avgGm.pct}%`}{m.kpis.avgGm.delta !== null ? ` (${m.kpis.avgGm.delta > 0 ? "+" : ""}${m.kpis.avgGm.delta} pts)` : ""} on {m.kpis.avgGm.count} costed deals</Link></div>
         </ChartCard>
       </div>
 

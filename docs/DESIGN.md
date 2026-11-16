@@ -121,7 +121,11 @@ real state (target met, overdue).
   code · account, the step in body text, stage pill, due date in muted or `--destructive`, a primary Open), overdue
   rows on a 5% red tint; "Waiting on your team" for managers with the owner's name; then the "Also worth a look"
   link cards and lists. Presales and purchase get their queue tiles and request rows here.
-- Home: numbers first (six `StatTile`s, every one a link), then the charts, then the Accounts strip (every figure a
+- Home: one row of five `StatTile`s (never a second row; the win rate rides in the Won tile's note and the average
+  GM in the approvals card's footer), then the targets graphics row (`GaugeCard`: a 192×96px half-donut with the
+  band in `--chart-3` above 100%, `--primary` from 50% and `--chart-4` below, 10px marks at 100% and 150%, the
+  figure at the base, and 8px meter bars per line; a `DonutCard` of GM by line; a `BarChartCard` in `pct` unit for
+  a team), then the charts, then the Accounts strip (every figure a
   link), the "Pipeline by" bars, and at the very end at most two six-row lists ("Close date passed", "Next step
   missing or overdue") with an "All" arrow to the filtered deals list. Nothing list-shaped above the charts. A
   "N deals need you" pill under the hero links to Needs you when the count is above zero.

@@ -212,9 +212,11 @@ Alerts). Charts: deal flow per day, forecast split, when deals move, open by BU,
 load, price approvals, stage performance, pipeline by stage, OEM, Sub BU and BU. Lists, last: deals past their
 close date and deals with a missing or overdue next step, six rows each with the full list one click away.
 
-**Your targets.** Every sales person sees their variable-pay target card on Home: GM target, GM actual, attainment
-and the variable pay earned so far, each opening the card. Team leads and heads also see **Team performance**: one
-row per member (target, actual, attainment, pay) with a team total; Vivek sees both leads' teams.
+**Your targets.** Home opens with one row of five numbers (open pipeline, commit this quarter, won this year with
+the win rate, past close date, target attainment with the pay earned so far) and, right under it, the target
+graphics: a half-donut meter of attainment against the card with the 100% and 150% accelerator marks and a slim
+bar per line, a donut of GM by line, and for team leads and heads a bar per member's attainment (a bar opens the
+card). Every chart card follows below.
 
 **Needs you** is its own page, reached from the sidebar (with the count) and from the top-bar task icon (count and
 a quick list): the deals whose current step is mine, overdue first, with the step and the due date; for a manager

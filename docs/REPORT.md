@@ -107,7 +107,9 @@ sets up under Settings (credentials write-only, "Test connection", "Sync now", a
 estimate actuals from closed-won deals and say so, and a manager may type an actual. The sales hierarchy follows the
 owner's teams: Rakesh Pawar and Nitin Singh are team leads (Sales Heads) under Vivek, each seeing, reviewing,
 approving for and targeting exactly their team; admins move people under Users → Reports to. Home shows every sales
-person their own card's numbers and leads their team's performance table.
+person their own card's numbers and leads their team's performance. Home itself was then reshaped on the owner's
+note: one row of five KPIs, immediately the target graphics (attainment meter with accelerator marks, GM by line,
+team attainment bars), then the charts.
 
 ## 2. Decisions and assumptions
 
