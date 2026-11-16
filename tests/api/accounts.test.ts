@@ -14,7 +14,7 @@ describe("accounts", () => {
     const a = expectOk(await rep.post<Account>("/accounts", { name, gstin: g.toLowerCase(), city: "Mumbai", pincode: "400051" }));
     expect(a.code).toMatch(/^ACC-\d{4}$/);
     expect(a.gstin).toBe(g);
-    expect(a.owner.fullName).toBe("Rakesh Pawar");
+    expect(a.owner.fullName).toBe("Bansi Dhar");
     expectError(await rep.post("/accounts", { name: name.toUpperCase() }), 409, "DUPLICATE_NAME");
     expectError(await rep.post("/accounts", { name: uniq("Other"), gstin: g }), 409, "DUPLICATE_GSTIN");
     const bad = expectError(await rep.post("/accounts", { name: "X", gstin: "nope", pincode: "12" }), 400, "VALIDATION");
@@ -42,8 +42,8 @@ describe("accounts", () => {
     const users = expectOk(await rep.get<{ rows: { id: string; email: string }[] }>("/users")).rows;
     const rep2Id = users.find((u) => u.email === "naresh.kumar@progression.com")!.id;
     expectError(await rep.patch(`/accounts/${a.id}`, { ownerId: rep2Id }), 403);
-    const repWestId = users.find((u) => u.email === "chirag.kapoor@progression.com")!.id;
-    expectOk(await (await as("salesHead")).patch(`/accounts/${a.id}`, { ownerId: repWestId })); // Chirag is under Anita who is under Vivek
+    const repWestId = users.find((u) => u.email === "kamal.thakur@progression.com")!.id;
+    expectOk(await (await as("salesHead")).patch(`/accounts/${a.id}`, { ownerId: repWestId })); // Kamal is under Anita who is under Vivek
     expectError(await west.patch(`/accounts/${a.id}`, { ownerId: a.owner.id }), 403); // Rakesh is outside Anita's team
   });
 

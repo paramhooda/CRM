@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { go, login } from "./helpers";
+import { api, go, login, signedIn } from "./helpers";
 
 /** Parses the CSV the export produces (BOM, CRLF, quoted fields). */
 export function parseCsv(text: string): string[][] {
@@ -109,4 +109,53 @@ test("a sales head reviews the pipeline and marks it reviewed", async ({ page })
   await expect(page.getByText("Review recorded")).toBeVisible();
   await go(page, "/reviews/history");
   await expect(page.getByText(note)).toBeVisible();
+});
+
+test("the owner's target sheet: a lead sets up a member's card, the member sees it on Home, the lead sees the team", async ({ browser }) => {
+  const lead = await signedIn(browser, "lead");
+  const users = (await api<{ rows: { id: string; email: string }[] }>(lead.page, "GET", "/users")).rows;
+  const naresh = users.find((u) => u.email === "naresh.kumar@progression.com")!.id;
+  await go(lead.page, `/targets/${naresh}?fy=2027`);
+  const card = lead.page.locator("[data-slot=target-card]");
+  await lead.page.fill("#pool", "20");
+  // start from no rows (a card may exist from an earlier run), then one row per business unit and the strategic row
+  for (;;) {
+    const remove = card.getByRole("button", { name: /^Remove row/ }).first();
+    if ((await remove.count()) === 0) break;
+    await remove.click();
+  }
+  for (let i = 0; i < 4; i++) await lead.page.getByRole("button", { name: "Business unit" }).click();
+  for (const [name, t] of [["IT Infrastructure", "240"], ["Cloud", "110"], ["Services", "350"], ["Cybersecurity", "20"]]) {
+    const row = card.locator("tbody tr", { hasText: name! });
+    await row.getByLabel(/^GM target for row/).fill(t!);
+    await row.getByLabel(/^GM actual for row/).fill("0"); // as on the sheet: nothing billed yet on these
+  }
+  await lead.page.getByRole("button", { name: "Other / strategic" }).click();
+  // the strategic row (named in an input, so addressed by label) carries the rest of the sheet's 1,740 total
+  await card.getByLabel("GM target for row 5").fill("1020");
+  await card.getByLabel("GM actual for row 5").fill("756");
+  await expect(card.getByText("1,740.00")).toBeVisible(); // total GM target
+  await expect(card.getByText("74.1%")).toBeVisible(); // 756 of 1,020 on that row; 43.4% overall
+  await expect(card.locator("[data-slot=total-payout]")).toHaveText("8.69");
+  await lead.page.getByRole("button", { name: /Create card|Save card/ }).click();
+  await expect(lead.page.getByText("Target card saved")).toBeVisible();
+  // the lead's Home shows the team, with Naresh's attainment
+  await go(lead.page, "/home");
+  const team = lead.page.locator("[data-slot=team-performance]");
+  await expect(team.locator("tr", { hasText: "Naresh Kumar" })).toContainText("43.4%");
+  // the Targets list is the lead's team only
+  await go(lead.page, "/targets?fy=2027");
+  await expect(lead.page.locator("[data-slot=targets-list]")).toContainText("Naresh Kumar");
+  await expect(lead.page.locator("[data-slot=targets-list]")).not.toContainText("Kamal Thakur");
+  await lead.context.close();
+
+  const rep = await signedIn(browser, "rep2");
+  await go(rep.page, "/home");
+  const mine = rep.page.locator("section[aria-label='Your targets']");
+  await expect(mine.locator("a", { hasText: "Attainment" }).locator("[data-slot=stat-value]")).toHaveText("43.4%");
+  await expect(mine.locator("a", { hasText: "Variable pay so far" }).locator("[data-slot=stat-value]")).toHaveText("8.69");
+  await mine.locator("a", { hasText: "GM target" }).click();
+  await expect(rep.page).toHaveURL(new RegExp(`/targets/${naresh}`));
+  await expect(rep.page.getByRole("button", { name: /Save card|Create card/ })).toHaveCount(0); // read-only for the rep
+  await rep.context.close();
 });

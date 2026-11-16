@@ -2,9 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { ArrowRight, BadgeCheck, CalendarClock, CalendarDays, Footprints, Inbox, ListTodo, Percent, Target, Trophy, TriangleAlert } from "lucide-react";
+import { ArrowRight, BadgeCheck, CalendarClock, CalendarDays, Crosshair, Footprints, Inbox, IndianRupee, ListTodo, Percent, Target, Trophy, TriangleAlert } from "lucide-react";
 import { requireActor } from "@/server/auth/actor";
 import { homeMetrics, myActions, type HomeWindow } from "@/server/services/metrics";
+import { homeTargets } from "@/server/services/targets";
 import { salesPeopleFor } from "@/server/services/people";
 import { getSetting } from "@/server/services/settings";
 import { dealListQuery } from "@/contracts/deals";
@@ -22,7 +23,8 @@ import { Money } from "@/components/crm/money";
 import { RecordCode } from "@/components/crm/code";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { HeatCard, AgeingCard, LoadCard } from "./cards";
-import { inr } from "@/domain/money";
+import { inr, lakh } from "@/domain/money";
+import { fiscalYearOf } from "@/domain/fiscal";
 import { relativeDays } from "@/lib/format";
 import { queryString, type Query } from "@/lib/url-state";
 import { cn } from "@/lib/utils";
@@ -50,7 +52,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const filters = parsed.success ? parsed.data : {};
   const win = windowSchema.safeParse(q.days);
   const window: HomeWindow = win.success ? win.data : "30";
-  const [m, owners, alerts, actions] = await Promise.all([homeMetrics(actor, filters, window), salesPeopleFor(actor), getSetting("alerts"), myActions(actor)]);
+  const fiscalYear = fiscalYearOf(new Date());
+  const [m, owners, alerts, actions, targets] = await Promise.all([homeMetrics(actor, filters, window), salesPeopleFor(actor), getSetting("alerts"), myActions(actor), homeTargets(actor, fiscalYear)]);
   const now = new Date();
   // Every link below keeps the page's own filters (BU, owner, period) so the list shows the same slice
   const dealsHref = (patch: Record<string, string | null>) => `/deals${queryString(q, { open: "true", days: null, ...patch })}`;
@@ -99,6 +102,48 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         <StatTile label={`Win rate · ${m.period.fy}`} value={m.kpis.winRate.pct === null ? "—" : `${m.kpis.winRate.pct}%`} icon={BadgeCheck} iconTone="green" note={`${m.kpis.winRate.won} won · ${m.kpis.winRate.lost} lost (by close date)`} href={`/deals${queryString(q, { stage: "CLOSED_WON", period: "this-fy", days: null })}`} />
         <StatTile label="Avg expected GM" value={m.kpis.avgGm.pct === null ? "—" : `${m.kpis.avgGm.pct}%`} tone={gmAmber(m.kpis.avgGm.pct) ? "amber" : "default"} icon={Percent} iconTone="amber" delta={m.kpis.avgGm.delta === null ? null : { pct: m.kpis.avgGm.delta }} note={`${m.kpis.avgGm.count} costed deals · review the margins`} href="/reviews" />
       </section>
+
+      <SectionLabel note={targets.own ? `GM against your target card · ${targets.fyLabel} · amounts in ₹ lakh` : `No target card for ${targets.fyLabel} yet`}>Your targets</SectionLabel>
+      {targets.own ? (
+        <section className="mb-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Your targets">
+          <StatTile label="GM target" value={lakh(targets.own.totals.targetTotal)} icon={Crosshair} iconTone="blue" note={`${targets.own.lines.length} line${targets.own.lines.length === 1 ? "" : "s"} · pool ${lakh(targets.own.variablePool)} L`} href={`/targets/${actor.id}?fy=${fiscalYear}`} />
+          <StatTile label="GM actual" value={lakh(targets.own.totals.actualTotal)} icon={IndianRupee} iconTone="green" note={targets.own.actualSource === "ZOHO" ? "from Zoho Books billings" : targets.own.actualSource === "CRM" ? "estimated from closed-won deals" : targets.own.actualSource === "MANUAL" ? "entered by your manager" : "nothing billed yet"} href={`/targets/${actor.id}?fy=${fiscalYear}`} />
+          <StatTile label="Attainment" value={targets.own.totals.overallPct === null ? "—" : `${targets.own.totals.overallPct}%`} tone={targets.own.totals.overallPct !== null && Number(targets.own.totals.overallPct) >= 100 ? "green" : "default"} icon={Percent} iconTone="amber" note={targets.own.lines.filter((l) => l.attainmentPct !== null).map((l) => `${l.label} ${l.attainmentPct}%`).slice(0, 3).join(" · ") || "no line has an actual yet"} href={`/targets/${actor.id}?fy=${fiscalYear}`} />
+          <StatTile label="Variable pay so far" value={lakh(targets.own.totals.totalPayout)} icon={Trophy} iconTone="green" note={Number(targets.own.totals.accelerator1) + Number(targets.own.totals.accelerator2) > 0 ? "including accelerators" : "base payout; accelerators above 100%"} href={`/targets/${actor.id}?fy=${fiscalYear}`} />
+        </section>
+      ) : (
+        <div className="mb-8 rounded-2xl border border-border bg-card px-5 py-4 text-sm text-muted-foreground shadow-card">{targets.canSet ? <>Set up target cards under <Link href="/targets" className="text-link hover:underline">Targets</Link>: GM per business unit, the team row for leaders, and the variable pool.</> : "Your manager has not set up your target card for this year yet."}</div>
+      )}
+      {targets.team.length > 0 && (
+        <>
+          <SectionLabel note={`Your team's cards · ${targets.fyLabel} · a row opens the card`}>Team performance</SectionLabel>
+          <div className="mb-8 overflow-hidden rounded-2xl border border-border bg-card shadow-card">
+            <table className="w-full text-sm" data-slot="team-performance">
+              <thead className="border-b border-border bg-background text-left text-xs text-muted-foreground">
+                <tr><th className="px-5 py-2.5 font-medium">Sales person</th><th className="px-3 py-2.5 text-right font-medium">GM target (₹L)</th><th className="px-3 py-2.5 text-right font-medium">GM actual (₹L)</th><th className="px-3 py-2.5 text-right font-medium">Attainment</th><th className="px-5 py-2.5 text-right font-medium">Variable pay (₹L)</th></tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {targets.team.map((t) => (
+                  <tr key={t.userId} className="hover:bg-muted/40">
+                    <td className="px-5 py-2.5"><Link href={`/targets/${t.userId}?fy=${fiscalYear}`} className="font-medium hover:text-link">{t.fullName}</Link>{t.isLeader && <span className="ml-2 text-xs text-muted-foreground">team lead</span>}</td>
+                    <td className="px-3 py-2.5 text-right tabular">{t.targetTotal === null ? <span className="text-muted-foreground">no card</span> : lakh(t.targetTotal)}</td>
+                    <td className="px-3 py-2.5 text-right tabular">{t.actualTotal === null ? "—" : lakh(t.actualTotal)}</td>
+                    <td className={cn("px-3 py-2.5 text-right font-medium tabular", t.overallPct !== null && Number(t.overallPct) >= 100 ? "text-tint-green-foreground" : t.overallPct !== null && Number(t.overallPct) < 50 ? "text-tint-amber-foreground" : "")}>{t.overallPct === null ? "—" : `${t.overallPct}%`}</td>
+                    <td className="px-5 py-2.5 text-right tabular">{t.totalPayout === null ? "—" : lakh(t.totalPayout)}</td>
+                  </tr>
+                ))}
+                <tr className="bg-muted/40 font-semibold">
+                  <td className="px-5 py-2.5">Team</td>
+                  <td className="px-3 py-2.5 text-right tabular">{lakh(targets.team.reduce((a, t) => a + Number(t.targetTotal ?? 0), 0))}</td>
+                  <td className="px-3 py-2.5 text-right tabular">{lakh(targets.team.reduce((a, t) => a + Number(t.actualTotal ?? 0), 0))}</td>
+                  <td className="px-3 py-2.5 text-right tabular">{(() => { const tt = targets.team.reduce((a, t) => a + Number(t.targetTotal ?? 0), 0); const aa = targets.team.reduce((a, t) => a + Number(t.actualTotal ?? 0), 0); return tt ? `${((aa / tt) * 100).toFixed(1)}%` : "—"; })()}</td>
+                  <td className="px-5 py-2.5 text-right tabular">{lakh(targets.team.reduce((a, t) => a + Number(t.totalPayout ?? 0), 0))}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
 
       <div className="mb-6 grid gap-6 xl:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)]">
         <FlowCard

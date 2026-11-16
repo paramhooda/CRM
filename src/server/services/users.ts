@@ -5,7 +5,7 @@ import { Conflict, NotFound, ValidationError } from "../errors";
 import { hashPassword, passwordProblem } from "../auth/password";
 import { revokeAllSessions } from "../auth/session";
 import { recordChanges, recordEvent } from "../audit";
-import { assertPermission, visibleOwnerIds } from "../authz/scope";
+import { assertPermission } from "../authz/scope";
 import type { CreateUserInput, UpdateUserInput } from "@/contracts/users";
 import { teamUserIds } from "@/domain/scope";
 
@@ -96,31 +96,3 @@ async function assertManager(managerId: string) {
 
 // ── Targets ──
 
-export async function listTargets(actor: Actor, fiscalYear: number) {
-  assertPermission(actor, "targets.view");
-  const ids = await visibleOwnerIds(actor);
-  const rows = await db.salesTarget.findMany({
-    where: { fiscalYear, ...(ids === null ? {} : { userId: { in: ids } }), user: { role: "SALES" } },
-    select: { userId: true, fiscalYear: true, quarter: true, targetValue: true, user: { select: { fullName: true } } },
-    orderBy: [{ user: { fullName: "asc" } }, { quarter: "asc" }],
-  });
-  return { rows: rows.map((r) => ({ userId: r.userId, userName: r.user.fullName, fiscalYear: r.fiscalYear, quarter: r.quarter, targetValue: r.targetValue.toString() })) };
-}
-
-export async function setTargets(actor: Actor, rows: { userId: string; fiscalYear: number; quarter: number; targetValue: string }[], requestId: string) {
-  assertPermission(actor, "targets.set");
-  const ids = await visibleOwnerIds(actor);
-  for (const r of rows) if (ids !== null && !ids.includes(r.userId)) throw new NotFound("That person is not in your team.");
-  await db.$transaction(async (tx) => {
-    for (const r of rows) {
-      const before = await tx.salesTarget.findUnique({ where: { userId_fiscalYear_quarter: { userId: r.userId, fiscalYear: r.fiscalYear, quarter: r.quarter } } });
-      const row = await tx.salesTarget.upsert({
-        where: { userId_fiscalYear_quarter: { userId: r.userId, fiscalYear: r.fiscalYear, quarter: r.quarter } },
-        create: { userId: r.userId, fiscalYear: r.fiscalYear, quarter: r.quarter, targetValue: r.targetValue },
-        update: { targetValue: r.targetValue },
-      });
-      if (!before || before.targetValue.toString() !== row.targetValue.toString())
-        await recordEvent(tx, { entityType: "sales_target", entityId: row.id, action: before ? "UPDATE" : "CREATE", userId: actor.id, requestId, field: `FY${r.fiscalYear} Q${r.quarter}`, oldValue: before?.targetValue, newValue: row.targetValue });
-    }
-  });
-}

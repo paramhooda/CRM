@@ -29,6 +29,9 @@ test("sales head", async ({ page }) => {
   await login(page, "salesHead");
   await shoot(page, "sales-head", "home", "/home", { full: true });
   await shoot(page, "sales-head", "needs-you", "/needs-you", { full: true });
+  await shoot(page, "sales-head", "targets", "/targets");
+  const leadUser = (await api<{ rows: { id: string; email: string }[] }>(page, "GET", "/users")).rows.find((u) => u.email === "rakesh.pawar@progression.com");
+  if (leadUser) await shoot(page, "sales-head", "target-card", `/targets/${leadUser.id}`, { full: true });
   await shoot(page, "sales-head", "deals", "/deals");
   await shoot(page, "sales-head", "deals-board", "/deals?view=kanban");
   const neg = await dealIn(page, "NEGOTIATION");
@@ -51,7 +54,7 @@ test("sales head", async ({ page }) => {
   if (lead) await shoot(page, "sales-head", "lead", `/leads/${lead.id}`);
   await shoot(page, "sales-head", "approvals", "/approvals");
   await shoot(page, "sales-head", "pipeline-review", "/reviews?since=30d");
-  await shoot(page, "sales-head", "targets", "/admin/targets");
+  await shoot(page, "sales-head", "targets", "/targets");
   await shoot(page, "sales-head", "account-settings", "/account");
 });
 
@@ -85,7 +88,7 @@ test("admin", async ({ page }) => {
   await shoot(page, "admin", "master-data-oems", "/admin/lookups/oems");
   await shoot(page, "admin", "products", "/admin/products");
   await shoot(page, "admin", "approval-rules", "/admin/approval-rules");
-  await shoot(page, "admin", "targets", "/admin/targets");
+  await shoot(page, "admin", "targets", "/targets");
   await shoot(page, "admin", "audit-log", "/admin/audit");
 });
 

@@ -235,7 +235,7 @@ describe("stage moves", () => {
     d = expectOk(await stage(rep, d, { action: "HOLD", reason: "Customer paused the project" }));
     expectError(await purchase.patch(`/pricing-requests/${pr.id}`, { action: "START" }), 409, "ON_HOLD");
     const bv = expectOk(await purchase.get<Deal>(`/deals/${d.id}`));
-    expect(bv.next.headline).toBe("Waiting on sales (Rakesh Pawar): sales to resume the deal");
+    expect(bv.next.headline).toBe("Waiting on sales (Bansi Dhar): sales to resume the deal");
     d = expectOk(await stage(rep, d, { action: "RESUME" }));
     expectOk(await purchase.patch(`/pricing-requests/${pr.id}`, { action: "START" }));
     const q = expectOk(await purchase.get<{ rows: Req[] }>("/pricing-requests?mine=true"));

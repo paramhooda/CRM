@@ -35,6 +35,19 @@ export function inr(v: Money, opts: { precise?: boolean } = {}): string {
   return `${sign}₹${Math.round(abs).toLocaleString("en-IN")}`;
 }
 
+/** Amounts in lakh with two decimals and Indian grouping, as on the target cards: 1,740.00 (no ₹ sign). */
+export function lakh(v: Money): string {
+  const d = dec(v);
+  return d ? d.div(100_000).toNumber().toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "—";
+}
+
+/** A lakh figure typed by a person ("20", "1,220.5", "-200") as a rupee amount string; null when it is not a number. */
+export function fromLakh(s: string): string | null {
+  const t = s.replace(/,/g, "").trim();
+  if (!/^-?\d+(\.\d{1,4})?$/.test(t)) return null;
+  return new Decimal(t).mul(100_000).toFixed(2);
+}
+
 export function pct(v: Money, digits = 1): string {
   const d = dec(v);
   return d ? `${d.toFixed(digits)}%` : "—";

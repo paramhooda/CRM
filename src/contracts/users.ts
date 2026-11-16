@@ -33,16 +33,3 @@ export type UpdateUserInput = z.infer<typeof updateUserSchema>;
 
 export const resetPasswordSchema = z.object({ temporaryPassword: z.string().min(10).max(72) });
 
-export const targetRowsSchema = z.object({
-  rows: z
-    .array(
-      z.object({
-        userId: z.string().uuid(),
-        fiscalYear: z.number().int().min(2020).max(2100),
-        quarter: z.number().int().min(1).max(4),
-        targetValue: z.union([z.number(), z.string()]).transform(String).pipe(z.string().regex(/^\d+(\.\d{1,2})?$/, "Enter an amount.")),
-      }),
-    )
-    .min(1)
-    .max(500),
-});

@@ -78,7 +78,7 @@ describe("pipeline review", () => {
     const after = expectOk(await head.get<Review>(`/reviews/pipeline?scope=rep&scope_user_id=${me}&since=last`));
     expect(Object.keys(after.deals.find((x) => x.id === d.id)!.changes.changes)).toEqual([]);
     const history = expectOk(await head.get<{ rows: { notes: string | null; subjects: string[] }[] }>("/reviews"));
-    expect(history.rows[0]).toMatchObject({ notes: "Push the proposal out this week", subjects: ["Rakesh Pawar"] });
+    expect(history.rows[0]).toMatchObject({ notes: "Push the proposal out this week", subjects: ["Bansi Dhar"] });
     expectError(await (await as("purchase")).get("/reviews/pipeline"), 403);
   });
 });

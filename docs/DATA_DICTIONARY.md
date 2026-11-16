@@ -41,7 +41,10 @@ All tables have UUID primary keys, timestamps in UTC, money as decimal(16,2) in 
 | [`deal_approvals`](#dealapprovals) | A request to approve a deal's prices, with its resolved chain of steps. |
 | [`deal_approval_steps`](#dealapprovalsteps) | One step of a deal approval and its decision. |
 | [`pipeline_reviews`](#pipelinereviews) | A pipeline review that was carried out, so "since last review" can be worked out per person. |
-| [`sales_targets`](#salestargets) | A sales person's quarterly target. |
+| [`target_cards`](#targetcards) | One sales person's variable-pay target card for a fiscal year: the pool, and the lines it is split across. |
+| [`target_lines`](#targetlines) | A row of a target card: the GM target and the share of the pool it carries. |
+| [`billings`](#billings) | What was billed to customers, per sales person and business unit: the actuals behind the target cards. |
+| [`sales_targets`](#salestargets) |  |
 
 ## business_units
 
@@ -749,9 +752,71 @@ A pipeline review that was carried out, so "since last review" can be worked out
 
 Indexes: (reviewedAt)
 
+## target_cards
+
+One sales person's variable-pay target card for a fiscal year: the pool, and the lines it is split across.
+
+| Column | Type | Required | Meaning | Notes |
+|---|---|---|---|---|
+| `id` | text (Uuid) | yes |  | primary key, default dbgenerated("gen_random_uuid()" |
+| `user_id` | text (Uuid) | yes |  |  |
+| `fiscal_year` | integer | yes | Fiscal year by its end year: FY27 = 2027 (April 2026 to March 2027). |  |
+| `variable_pool` | decimal (Decimal(16, 2)) | yes | The variable pay at 100% attainment, in rupees. |  |
+| `notes` | text | no | Free text shown on the card (what the plan rewards, caveats). |  |
+| `created_at` | timestamp (UTC) (Timestamptz(6)) | yes |  | default now() |
+| `updated_at` | timestamp (UTC) (Timestamptz(6)) | yes |  | set on every change |
+| `user (relation)` | → User | yes |  |  |
+
+Unique together: (userId, fiscalYear)
+
+## target_lines
+
+A row of a target card: the GM target and the share of the pool it carries.
+
+| Column | Type | Required | Meaning | Notes |
+|---|---|---|---|---|
+| `id` | text (Uuid) | yes |  | primary key, default dbgenerated("gen_random_uuid()" |
+| `card_id` | text (Uuid) | yes |  |  |
+| `kind` | enum TargetLineKind | yes |  Allowed values: `BU`, `TEAM`, `OTHER`. |  |
+| `business_unit_id` | text (Uuid) | no | The business unit, for BU lines. |  |
+| `label` | text | no | The row's name for TEAM and OTHER lines ("Team performance", "Other / Strategic"). |  |
+| `gm_target` | decimal (Decimal(16, 2)) | yes | GM target for the year, in rupees. |  |
+| `weight_pct` | decimal (Decimal(6, 2)) | no | Share of the variable pool this line carries, in percent. Null follows the sheet: the line's share of the card's total target. |  |
+| `manual_actual` | decimal (Decimal(16, 2)) | no | An actual entered by hand (OTHER lines, or an override while billings are not synced), in rupees. |  |
+| `sort_order` | integer | yes |  | default 0) @map("sort_order" |
+| `card (relation)` | → TargetCard | yes |  |  |
+| `businessUnit (relation)` | → BusinessUnit | no |  |  |
+
+Indexes: (cardId)
+
+## billings
+
+What was billed to customers, per sales person and business unit: the actuals behind the target cards.
+
+| Column | Type | Required | Meaning | Notes |
+|---|---|---|---|---|
+| `id` | text (Uuid) | yes |  | primary key, default dbgenerated("gen_random_uuid()" |
+| `user_id` | text (Uuid) | yes | The sales person credited with the billing. |  |
+| `business_unit_id` | text (Uuid) | yes |  |  |
+| `invoice_date` | timestamp (UTC) (Date) | yes | Invoice date (date only). |  |
+| `invoice_number` | text | no |  |  |
+| `customer_name` | text | no |  |  |
+| `amount` | decimal (Decimal(16, 2)) | yes | Billed amount before tax, in rupees. |  |
+| `gm_amount` | decimal (Decimal(16, 2)) | no | Gross margin on the billing (amount less the items' purchase cost), in rupees; null when the source gives no cost. |  |
+| `source` | enum BillingSource | yes |  Allowed values: `ZOHO`, `MANUAL`. |  |
+| `external_id` | text | no | The source's own id (Zoho invoice id plus business unit), so a sync updates rather than duplicates. |  |
+| `created_at` | timestamp (UTC) (Timestamptz(6)) | yes |  | default now() |
+| `updated_at` | timestamp (UTC) (Timestamptz(6)) | yes |  | set on every change |
+| `user (relation)` | → User | yes |  |  |
+| `businessUnit (relation)` | → BusinessUnit | yes |  |  |
+
+Unique together: (source, externalId)
+
+Indexes: (userId, invoiceDate)
+
 ## sales_targets
 
-A sales person's quarterly target.
+
 
 | Column | Type | Required | Meaning | Notes |
 |---|---|---|---|---|
@@ -920,4 +985,23 @@ Which closing outcome a loss reason may be used for.
 | `LOST` |  |
 | `DROPPED` |  |
 | `BOTH` |  |
+
+### TargetLineKind
+
+A sales person's quarterly target. A line of a target card: one business unit, the team's performance, or a strategic item.
+
+| Value | Meaning |
+|---|---|
+| `BU` | GM target for one business unit; the actual comes from billings (Zoho Books) or, until they are synced, from closed-won deals |
+| `TEAM` | The team's combined GM (every report's BU actuals); only on a team leader's card |
+| `OTHER` | Anything else the manager rewards; the actual is entered by hand |
+
+### BillingSource
+
+Where a billing row came from.
+
+| Value | Meaning |
+|---|---|
+| `ZOHO` | Pulled from Zoho Books invoices |
+| `MANUAL` | Entered or imported by an admin |
 

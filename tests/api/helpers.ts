@@ -8,11 +8,13 @@ export const USERS = {
   admin: "admin@progression.com",
   salesHead: "vivek.malhotra@progression.com",
   regionalHead: "anita.deshmukh@progression.com",
-  /** Reports to Vivek */
-  rep: "rakesh.pawar@progression.com",
+  /** Team lead under Vivek */
+  lead: "rakesh.pawar@progression.com",
+  /** Reports to Rakesh Pawar, under Vivek */
+  rep: "bansi.dhar@progression.com",
   /** Reports to Anita */
-  repWest: "chirag.kapoor@progression.com",
-  /** Reports to Vivek, used as "another rep" */
+  repWest: "kamal.thakur@progression.com",
+  /** Also under Rakesh Pawar, used as "another rep" */
   rep2: "naresh.kumar@progression.com",
   presales: "rakesh.yadav@progression.com",
   presales2: "amit.rampal@progression.com",

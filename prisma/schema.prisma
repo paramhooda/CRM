@@ -181,6 +181,8 @@ model BusinessUnit {
   leads            Lead[]
   primaryOfDeals   Deal[]           @relation("DealPrimaryBusinessUnit")
   approvalRules    ApprovalRule[]
+  targetLines      TargetLine[]
+  billings         Billing[]
 
   @@map("business_units")
 }
@@ -407,6 +409,8 @@ model User {
   approvalsRaised  DealApproval[]
   reviews          PipelineReview[]
   targets          SalesTarget[]
+  targetCards      TargetCard[]
+  billings         Billing[]
   quotes           Quote[]           @relation("QuoteCreator")
   emailsSent       DealEmail[]
   settingsChanged  Setting[]
@@ -1053,6 +1057,96 @@ model PipelineReview {
 }
 
 /// A sales person's quarterly target.
+/// A line of a target card: one business unit, the team's performance, or a strategic item.
+enum TargetLineKind {
+  /// GM target for one business unit; the actual comes from billings (Zoho Books) or, until they are synced, from closed-won deals
+  BU
+  /// The team's combined GM (every report's BU actuals); only on a team leader's card
+  TEAM
+  /// Anything else the manager rewards; the actual is entered by hand
+  OTHER
+}
+
+/// Where a billing row came from.
+enum BillingSource {
+  /// Pulled from Zoho Books invoices
+  ZOHO
+  /// Entered or imported by an admin
+  MANUAL
+}
+
+/// One sales person's variable-pay target card for a fiscal year: the pool, and the lines it is split across.
+model TargetCard {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId       String   @map("user_id") @db.Uuid
+  /// Fiscal year by its end year: FY27 = 2027 (April 2026 to March 2027).
+  fiscalYear   Int      @map("fiscal_year")
+  /// The variable pay at 100% attainment, in rupees.
+  variablePool Decimal  @map("variable_pool") @db.Decimal(16, 2)
+  /// Free text shown on the card (what the plan rewards, caveats).
+  notes        String?
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user  User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lines TargetLine[]
+
+  @@unique([userId, fiscalYear])
+  @@map("target_cards")
+}
+
+/// A row of a target card: the GM target and the share of the pool it carries.
+model TargetLine {
+  id             String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  cardId         String         @map("card_id") @db.Uuid
+  kind           TargetLineKind
+  /// The business unit, for BU lines.
+  businessUnitId String?        @map("business_unit_id") @db.Uuid
+  /// The row's name for TEAM and OTHER lines ("Team performance", "Other / Strategic").
+  label          String?
+  /// GM target for the year, in rupees.
+  gmTarget       Decimal        @map("gm_target") @db.Decimal(16, 2)
+  /// Share of the variable pool this line carries, in percent. Null follows the sheet: the line's share of the card's total target.
+  weightPct      Decimal?       @map("weight_pct") @db.Decimal(6, 2)
+  /// An actual entered by hand (OTHER lines, or an override while billings are not synced), in rupees.
+  manualActual   Decimal?       @map("manual_actual") @db.Decimal(16, 2)
+  sortOrder      Int            @default(0) @map("sort_order")
+
+  card         TargetCard    @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  businessUnit BusinessUnit? @relation(fields: [businessUnitId], references: [id])
+
+  @@index([cardId])
+  @@map("target_lines")
+}
+
+/// What was billed to customers, per sales person and business unit: the actuals behind the target cards.
+model Billing {
+  id             String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  /// The sales person credited with the billing.
+  userId         String        @map("user_id") @db.Uuid
+  businessUnitId String        @map("business_unit_id") @db.Uuid
+  /// Invoice date (date only).
+  invoiceDate    DateTime      @map("invoice_date") @db.Date
+  invoiceNumber  String?       @map("invoice_number")
+  customerName   String?       @map("customer_name")
+  /// Billed amount before tax, in rupees.
+  amount         Decimal       @db.Decimal(16, 2)
+  /// Gross margin on the billing (amount less the items' purchase cost), in rupees; null when the source gives no cost.
+  gmAmount       Decimal?      @map("gm_amount") @db.Decimal(16, 2)
+  source         BillingSource
+  /// The source's own id (Zoho invoice id plus business unit), so a sync updates rather than duplicates.
+  externalId     String?       @map("external_id")
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user         User         @relation(fields: [userId], references: [id])
+  businessUnit BusinessUnit @relation(fields: [businessUnitId], references: [id])
+
+  @@unique([source, externalId])
+  @@index([userId, invoiceDate])
+  @@map("billings")
+}
+
 model SalesTarget {
   id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   userId      String   @map("user_id") @db.Uuid

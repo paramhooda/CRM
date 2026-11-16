@@ -128,6 +128,13 @@ real state (target met, overdue).
 - List filters from a chart: a day, an hour or a date arrives in the URL and shows as a removable rounded chip
   ("Opened on 2026-11-14 ×") beside the selects; the attention views (past close date, next step, days in stage)
   are selects, so a list opened from Home says what it shows and can be widened in place.
+- Target card (`targets/[userId]`): the owner's sheet as a page. A pool strip (yellow-tinted input, the
+  actuals' source in muted text), then one table with a dark "PLAN" band over #, vertical, GM target, weight and row
+  pool and a green "ACTUALS" band over GM actual, attainment and pay earned; inputs are 36px, right-aligned, tabular,
+  yellow-tinted when they take a value (`bg-tint-amber/40`), computed cells green; team and strategic rows in
+  italics; a bold TOTAL row; below, the VARIABLE PAYOUT block (overall attainment, base, the two accelerators, a
+  bold total on a green tint) beside the notes. Amounts are ₹ lakh with two decimals and Indian grouping (`lakh()`),
+  percentages one decimal. The list page is one row per person with the same figures and an Open / Set up button.
 - BOQ grid, frozen: while purchase prices, every control is disabled except the own-IP cost column, the Add row,
   Import and remove controls are gone, and the card's description says so.
 - Send proposal: a two-part dialog, the quotation block on `--background` (number, validity, subtotal, Download,

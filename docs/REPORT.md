@@ -97,6 +97,18 @@ day, added since) and show as a select or a removable chip. What needs the signe
 **Needs you** page, reached from the sidebar and the top bar with the same count for every role; managers also see
 what waits on their team; presales and purchase land there with their queue.
 
+**Targets by business unit, the hierarchy, and Zoho Books, seventh round**: the owner's variable-pay sheet is now the
+Targets page: a card per sales person and fiscal year with a pool, a GM target per business unit, a team row for
+leads and strategic rows; each row's share of the pool follows its share of the total target, earns that share
+times its attainment, and the pool accelerates above 100% (the pure `variable-pay` rule reproduces the sheet: 43.4%
+and 8.69 L). Actuals come from billings per person and BU, pulled from Zoho Books through a connection the admin
+sets up under Settings (credentials write-only, "Test connection", "Sync now", a salesperson-name map; the pure
+`billing` rule maps an invoice to rows per business unit with GM from purchase rates); until Zoho is live the cards
+estimate actuals from closed-won deals and say so, and a manager may type an actual. The sales hierarchy follows the
+owner's teams: Rakesh Pawar and Nitin Singh are team leads (Sales Heads) under Vivek, each seeing, reviewing,
+approving for and targeting exactly their team; admins move people under Users → Reports to. Home shows every sales
+person their own card's numbers and leads their team's performance table.
+
 ## 2. Decisions and assumptions
 
 Taken with the owner during the build:
@@ -153,10 +165,10 @@ Everything below was run by `scripts/test-all.sh` from an empty database: recrea
 |---|---|
 | Recreate test database, `prisma migrate deploy`, seed | pass |
 | Lint, typecheck | pass |
-| Unit tests (stages, workflow checklist and request rules, lines, approvals, quotation, AI prompts and document extraction, scope and permissions, review flags and alert config, the Lines workspace by role, formatting, design tokens) | pass, 71 tests |
+| Unit tests (stages, workflow checklist and request rules, lines, approvals, quotation, AI prompts and document extraction, scope and permissions, review flags and alert config, the Lines workspace by role, variable pay from a target card against the owner's sheet, Zoho invoices to billings, formatting, design tokens) | pass, 80 tests |
 | Production build (`next build`) | pass |
-| API tests (every route group: happy path, validation, 401, 403, out-of-scope 404, 409, shaped responses, CSV; the flow rules: document before hand-over, lines before pricing, frozen lines, costs before proposal, approval before won, nothing on hold; Submit BOQ hands to purchase; Needs you per role; owner back, reopen and delete; settings admin-only with secrets never returned; alerts switching review flags; quotes 409 until final and a real PDF download; email off, refused and recorded, manual advance; document import checked for role, files and kind before the assistant; presales frozen by an open pricing request keeps the BOQ and never a third-party cost or vendor import; Needs you team rows for managers; the list filters Home's numbers open) | pass, 53 tests |
-| Browser tests, every core flow per role (including Home → filtered list, Needs you from the sidebar and the top bar, presales never offered purchase's grid) | pass, 36 tests |
+| API tests (every route group: happy path, validation, 401, 403, out-of-scope 404, 409, shaped responses, CSV; the flow rules: document before hand-over, lines before pricing, frozen lines, costs before proposal, approval before won, nothing on hold; Submit BOQ hands to purchase; Needs you per role; owner back, reopen and delete; settings admin-only with secrets never returned; alerts switching review flags; quotes 409 until final and a real PDF download; email off, refused and recorded, manual advance; document import checked for role, files and kind before the assistant; presales frozen by an open pricing request keeps the BOQ and never a third-party cost or vendor import; Needs you team rows for managers; the list filters Home's numbers open; target cards set by a team lead for their team only and read by the rep, the sheet's numbers back from the API; Zoho Books off until credentials are saved, secrets never returned, sync admin-only) | pass, 54 tests |
+| Browser tests, every core flow per role (including Home → filtered list, Needs you from the sidebar and the top bar, presales never offered purchase's grid, a lead sets up a target card from the sheet and the member sees it on Home) | pass, 37 tests |
 | Screenshots of every main screen per role | pass, 7 runs, 41 images |
 
 Browser flows, by requirement:

@@ -35,14 +35,14 @@ function navFor(role: string, pendingApprovals: number, needsYou: number): { mai
     { href: "/approvals", label: "Approvals", icon: CheckSquare, badge: pendingApprovals },
     { href: "/reviews", label: "Pipeline review", icon: ClipboardList },
   ];
-  if (role === "SALES_HEAD") main.push({ href: "/admin/targets", label: "Targets", icon: Target });
+  if (role === "SALES_HEAD") main.push({ href: "/targets", label: "Targets", icon: Target });
   const admin: Item[] = role === "ADMIN"
     ? [
         { href: "/admin/users", label: "Users", icon: Users },
         { href: "/admin/lookups", label: "Master data", icon: Settings2 },
         { href: "/admin/products", label: "Products", icon: Package },
         { href: "/admin/approval-rules", label: "Approval rules", icon: ShieldCheck },
-        { href: "/admin/targets", label: "Targets", icon: Target },
+        { href: "/targets", label: "Targets", icon: Target },
         { href: "/admin/audit", label: "Audit log", icon: ScrollText },
         { href: "/admin/settings", label: "Settings", icon: SlidersHorizontal },
       ]

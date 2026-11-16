@@ -212,6 +212,10 @@ Alerts). Charts: deal flow per day, forecast split, when deals move, open by BU,
 load, price approvals, stage performance, pipeline by stage, OEM, Sub BU and BU. Lists, last: deals past their
 close date and deals with a missing or overdue next step, six rows each with the full list one click away.
 
+**Your targets.** Every sales person sees their variable-pay target card on Home: GM target, GM actual, attainment
+and the variable pay earned so far, each opening the card. Team leads and heads also see **Team performance**: one
+row per member (target, actual, attainment, pay) with a team total; Vivek sees both leads' teams.
+
 **Needs you** is its own page, reached from the sidebar (with the count) and from the top-bar task icon (count and
 a quick list): the deals whose current step is mine, overdue first, with the step and the due date; for a manager
 also "waiting on your team"; and the other things worth a look (approvals waiting on me, my overdue requests, close
@@ -223,8 +227,25 @@ line saying what is left to do. They do not see the funnel.
 Admins maintain: users and roles (and who reports to whom), business units, Sub BUs (with the *needs presales*
 flag), OEMs (with the *Own IP* flag), lead sources, segments, industries, loss reasons, document kinds, sales
 methods, the product catalogue (code, name, BU, Sub BU, OEM, unit, revenue model, default term, list price, standard
-cost, HSN/SAC), approval rules and quarterly sales targets. Lookup values are deactivated, never deleted, so history
-keeps its meaning. Changes show in dropdowns immediately.
+cost, HSN/SAC), approval rules, the reporting line (who reports to whom; a team lead is a Sales Head) and the
+variable-pay **target cards**. Lookup values are deactivated, never deleted, so history keeps its meaning. Changes show
+in dropdowns immediately.
+
+**Target cards** (the owner's sheet, per sales person and fiscal year): a variable pool, one row per business unit
+with a GM target, a "Team performance" row for leads (its actual is the team's combined GM), and "Other / Strategic"
+rows whose actual is entered by hand. Each row's share of the pool is its share of the total target unless a weight
+is typed; a row earns its share of the pool times its attainment (so 8.69 L on 43.4%); above 100% overall the pool
+pays 1.25x between 100 and 150% and 1.5x beyond. Amounts are in ₹ lakh. A head sets cards for their team, an admin
+for everyone, a rep reads their own. The old quarterly value targets are kept in the database but no longer edited.
+
+**Billings and Zoho Books.** The GM actual on a BU row comes from **billings**: rows per sales person, business
+unit and invoice, pulled from Zoho Books once an admin connects it under Settings (data centre, organisation id, a
+self-client's id and secret, a refresh token, the custom field that carries the business unit, and a map for
+salesperson names that differ from CRM names). An invoice is credited to its Zoho salesperson, split by the
+business unit on its lines, with GM = line total − purchase rate × quantity when Zoho has a purchase rate on every
+line. "Sync now" pulls what changed since the last sync and says what it wrote and what it could not map. Until
+Zoho is connected, BU actuals are **estimated from closed-won deals** (line value less cost) and the card says so;
+a manager may also type an actual on any row.
 
 ## 13. Permissions
 
@@ -245,7 +266,8 @@ Every permission is enforced on the server on every route; hiding a button is ne
 | Approvals | decide when listed | decide when listed | request; decide when listed | – | – |
 | Home dashboard, pipeline review | all | team | own | – | – |
 | Needs you | own steps, team | own steps, team | own steps | assigned requests | assigned requests |
-| Users, master data, approval rules, settings, audit log | ✓ | targets only | – | – | – |
+| Target cards | all | team | own, read-only | – | – |
+| Users, master data, approval rules, settings (Zoho Books), audit log | ✓ | – | – | – | – |
 | Export | same as the list | same | same | same, technical columns | same, technical columns |
 
 A record outside someone's scope behaves as if it does not exist (404), whether reached through the UI or the API.

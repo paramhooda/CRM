@@ -6,7 +6,7 @@ type Approval = { id: string; status: string; currentStep: number; reasons: stri
 type Doc = { id: string; fileName: string; kind: { name: string }; uploadedBy: { id: string } };
 type Kinds = { documentKinds: { id: string; name: string; restrictedToSales: boolean; requiredAtWon: boolean }[] };
 
-let rep: Client, head: Client, west: Client, admin: Client, presales: Client, purchase: Client;
+let rep: Client, head: Client, west: Client, admin: Client, presales: Client, purchase: Client, lead: Client;
 let accountId: string, contactId: string, laptopId: string;
 let kinds: Kinds["documentKinds"];
 
@@ -20,7 +20,7 @@ const upload = async (c: Client, dealId: string, kindName: string, fileName = "f
 const stage = (c: Client, d: Deal, body: Record<string, unknown>) => c.post<Deal>(`/deals/${d.id}/stage`, { version: d.version, ...body });
 
 beforeAll(async () => {
-  [rep, head, west, admin, presales, purchase] = await Promise.all([as("rep"), as("salesHead"), as("regionalHead"), as("admin"), as("presales"), as("purchase")]);
+  [rep, head, west, admin, presales, purchase, lead] = await Promise.all([as("rep"), as("salesHead"), as("regionalHead"), as("admin"), as("presales"), as("purchase"), as("lead")]);
   kinds = expectOk(await rep.get<Kinds>("/lookups")).documentKinds;
   laptopId = expectOk(await rep.get<{ rows: { id: string; name: string }[] }>("/products?q=Lenovo%20Business%20laptop,%20Core%20i5")).rows[0]!.id;
   accountId = expectOk(await rep.post<{ id: string }>("/accounts", { name: uniq("Approvals Co") })).id;
@@ -99,18 +99,19 @@ describe("approvals", () => {
     expectError(await (await as("rep2")).post(`/deals/${d.id}/approvals`), 404);
     const r = expectOk(await rep.post<{ approval: Approval; deal: Deal }>(`/deals/${d.id}/approvals`));
     expect(r.approval.status).toBe("PENDING");
-    expect(r.approval.steps.map((s) => [s.label, s.current])).toEqual([["Vivek Malhotra (manager)", true], ["Any Sales Head", false]]);
+    expect(r.approval.steps.map((s) => [s.label, s.current])).toEqual([["Rakesh Pawar (manager)", true], ["Any Sales Head", false]]);
     expect(r.deal.approvalState).toBe("PENDING");
     expectError(await rep.post(`/deals/${d.id}/approvals`), 409, "ALREADY_PENDING");
-    // the requester can't decide; a sales head outside the deal's scope gets 404; the manager approves step 1
+    // the requester can't decide; a sales head outside the deal's scope gets 404; the team lead (the owner's manager) approves step 1
     expectError(await rep.post(`/approvals/${r.approval.id}/decide`, { decision: "APPROVED" }), 403);
     expectError(await west.post(`/approvals/${r.approval.id}/decide`, { decision: "APPROVED" }), 404);
-    expect(expectOk(await head.get<{ rows: Approval[] }>("/approvals")).rows.map((a) => a.id)).toContain(r.approval.id);
+    expectError(await head.post(`/approvals/${r.approval.id}/decide`, { decision: "APPROVED" }), 403); // step 1 is the lead's, not the head's
+    expect(expectOk(await lead.get<{ rows: Approval[] }>("/approvals")).rows.map((a) => a.id)).toContain(r.approval.id);
     expect(expectOk(await rep.get<{ rows: Approval[] }>("/approvals")).rows.map((a) => a.id)).not.toContain(r.approval.id);
-    expectError(await head.post(`/approvals/${r.approval.id}/decide`, { decision: "REJECTED" }), 400); // note needed
-    let a = expectOk(await head.post<Approval>(`/approvals/${r.approval.id}/decide`, { decision: "APPROVED", note: "Strategic account" }));
+    expectError(await lead.post(`/approvals/${r.approval.id}/decide`, { decision: "REJECTED" }), 400); // note needed
+    let a = expectOk(await lead.post<Approval>(`/approvals/${r.approval.id}/decide`, { decision: "APPROVED", note: "Strategic account" }));
     expect(a).toMatchObject({ status: "PENDING", currentStep: 2 });
-    // step 2 is any Sales Head: Vivek again (he is one) or Anita; Anita can't see the deal (404), so Vivek decides
+    // step 2 is any Sales Head: Vivek; Anita can't see the deal (404)
     a = expectOk(await head.post<Approval>(`/approvals/${r.approval.id}/decide`, { decision: "APPROVED" }));
     expect(a.status).toBe("APPROVED");
     d = expectOk(await rep.get<Deal>(`/deals/${d.id}`));
@@ -123,7 +124,7 @@ describe("approvals", () => {
     expect(d.moves.find((m) => m.action === "ADVANCE")!.enabled).toBe(false);
     // rejection path
     const r2 = expectOk(await rep.post<{ approval: Approval }>(`/deals/${d.id}/approvals`));
-    const rejected = expectOk(await head.post<Approval>(`/approvals/${r2.approval.id}/decide`, { decision: "REJECTED", note: "Too thin" }));
+    const rejected = expectOk(await lead.post<Approval>(`/approvals/${r2.approval.id}/decide`, { decision: "REJECTED", note: "Too thin" }));
     expect(rejected.status).toBe("REJECTED");
     expect(expectOk(await rep.get<Deal>(`/deals/${d.id}`)).approvalState).toBe("REJECTED");
   });
@@ -140,7 +141,7 @@ describe("approvals", () => {
     expect(d.moves.find((m) => m.action === "ADVANCE")).toMatchObject({ toStage: "CLOSED_WON", enabled: false, reason: expect.stringMatching(/approval/) });
     expectError(await stage(rep, d, { action: "ADVANCE", poNumber: "PO-9" }), 409, "NOT_ALLOWED");
     const r = expectOk(await rep.post<{ approval: Approval }>(`/deals/${d.id}/approvals`));
-    expectOk(await head.post(`/approvals/${r.approval.id}/decide`, { decision: "APPROVED" }));
+    expectOk(await lead.post(`/approvals/${r.approval.id}/decide`, { decision: "APPROVED" }));
     expectOk(await head.post(`/approvals/${r.approval.id}/decide`, { decision: "APPROVED" }));
     d = expectOk(await rep.get<Deal>(`/deals/${d.id}`));
     expect(d.approvalState).toBe("APPROVED");

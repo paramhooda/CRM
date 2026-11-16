@@ -98,20 +98,52 @@ describe("users", () => {
 });
 
 describe("targets", () => {
-  it("a rep reads their own target, a sales head sets their team's, nobody sets outside their team", async () => {
+  it("a team lead sets up a member's card from the owner's sheet; the rep reads it; nobody sets outside their team", async () => {
     const rep = await as("rep");
-    const mine = expectOk(await rep.get<{ rows: { userId: string; quarter: number; targetValue: string }[] }>("/targets"));
-    expect(mine.rows.length).toBe(4);
-    const me = mine.rows[0]!.userId;
-    expectError(await rep.put("/targets", { rows: [{ userId: me, fiscalYear: 2027, quarter: 1, targetValue: 1 }] }), 403);
-    const west = await as("regionalHead");
-    expectError(await west.put("/targets", { rows: [{ userId: me, fiscalYear: 2027, quarter: 1, targetValue: 1 }] }), 404); // Rakesh is not in Anita's team
-    const westRows = expectOk(await west.get<{ rows: { userId: string }[] }>("/targets"));
-    expect(westRows.rows.some((r) => r.userId === me)).toBe(false);
+    const lead = await as("lead");
     const head = await as("salesHead");
-    expectOk(await head.put("/targets", { rows: [{ userId: me, fiscalYear: 2027, quarter: 1, targetValue: "9999999.00" }] }));
-    expect(expectOk(await rep.get<{ rows: { quarter: number; targetValue: string }[] }>("/targets?fiscal_year=2027")).rows.find((r) => r.quarter === 1)?.targetValue).toBe("9999999");
+    const west = await as("regionalHead");
+    const me = expectOk(await rep.get<{ rows: { id: string; email: string }[] }>("/users")).rows.find((u) => u.email === "bansi.dhar@progression.com")!.id;
+    const bus = expectOk(await rep.get<{ businessUnits: { id: string; name: string }[] }>("/lookups")).businessUnits;
+    const bu = (name: string) => bus.find((b) => b.name === name)!.id;
+    const L = (n: number) => String(n * 100_000);
+    const card = {
+      variablePool: L(20),
+      notes: "FY27 plan",
+      lines: [
+        // BU actuals are typed in as 0 here, like the sheet's empty cells: otherwise the demo data's closed-won deals would count
+        { kind: "BU", businessUnitId: bu("Cybersecurity"), gmTarget: L(20), manualActual: "0" },
+        { kind: "BU", businessUnitId: bu("Cloud"), gmTarget: L(110), manualActual: "0" },
+        { kind: "BU", businessUnitId: bu("Services"), gmTarget: L(350), manualActual: "0" },
+        { kind: "BU", businessUnitId: bu("IT Infrastructure"), gmTarget: L(240), manualActual: "0" },
+        { kind: "TEAM", label: "Team performance", gmTarget: L(1220) },
+        { kind: "OTHER", label: "Other / Strategic", gmTarget: L(-200), manualActual: L(756) },
+      ],
+    };
+    expectError(await rep.put(`/targets/${me}?fiscal_year=2027`, card), 403); // reps read, managers set
+    expectError(await west.put(`/targets/${me}?fiscal_year=2027`, card), 404); // Bansi is not in Anita's team
+    expectError(await west.get(`/targets/${me}?fiscal_year=2027`), 404);
+    expectError(await lead.put(`/targets/${me}?fiscal_year=2027`, { ...card, lines: [...card.lines, { kind: "BU", businessUnitId: bu("Cloud"), gmTarget: "1" }] }), 400); // a BU twice
+    type Card = { totals: { targetTotal: string; actualTotal: string; overallPct: string | null; basePayout: string; totalPayout: string; weightsOk: boolean }; lines: { kind: string; label: string; weightPct: string; rowPool: string; actual: string | null; attainmentPct: string | null; earned: string }[]; actualSource: string };
+    const saved = expectOk(await lead.put<Card>(`/targets/${me}?fiscal_year=2027`, card));
+    expect(saved.totals).toMatchObject({ targetTotal: "174000000.00", actualTotal: "75600000.00", overallPct: "43.4", basePayout: "868965.52", totalPayout: "868965.52", weightsOk: true });
+    expect(saved.lines[5]).toMatchObject({ kind: "OTHER", attainmentPct: "-378.0", earned: "868965.52" });
+    expect(saved.lines[0]).toMatchObject({ label: "Cybersecurity", weightPct: "1.1", rowPool: "22988.51" });
+    expect(saved.actualSource).toBe("MANUAL");
+    // the rep sees their own card, the head sees it in the list, and the lead's list is their team only
+    const mine = expectOk(await rep.get<{ card: Card | null }>(`/targets/${me}?fiscal_year=2027`));
+    expect(mine.card?.totals.overallPct).toBe("43.4");
+    const list = expectOk(await lead.get<{ rows: { userId: string; card: { overallPct: string | null } | null }[] }>("/targets?fiscal_year=2027"));
+    expect(list.rows.find((r) => r.userId === me)?.card?.overallPct).toBe("43.4");
+    const kamal = expectOk(await head.get<{ rows: { id: string; email: string }[] }>("/users")).rows.find((u) => u.email === "kamal.thakur@progression.com")!.id;
+    expect(list.rows.some((r) => r.userId === kamal)).toBe(false);
+    expect(expectOk(await head.get<{ rows: { userId: string }[] }>("/targets?fiscal_year=2027")).rows.some((r) => r.userId === me)).toBe(true);
+    expect(expectOk(await rep.get<{ rows: { userId: string }[] }>("/targets?fiscal_year=2027")).rows.map((r) => r.userId)).toEqual([me]);
     expectError(await (await as("presales")).get("/targets"), 403);
+    // a team lead's own card may carry a team row; a rep's may not
+    const leadId = expectOk(await head.get<{ rows: { id: string; email: string }[] }>("/users")).rows.find((u) => u.email === "rakesh.pawar@progression.com")!.id;
+    const leadCard = expectOk(await head.put<Card & { lines: { actual: string | null }[] }>(`/targets/${leadId}?fiscal_year=2027`, { variablePool: L(20), lines: [{ kind: "TEAM", label: "Team performance", gmTarget: L(1220) }] }));
+    expect(leadCard.lines[0]!.label).toBe("Team performance");
   });
 
   it("settings are admin-only, secrets never come back, and alerts switch the review flags on", async () => {
@@ -135,5 +167,27 @@ describe("targets", () => {
     // back to the defaults so the rest of the suite sees alerts off
     expectOk(await admin.put("/admin/settings/alerts", { gmAmberBelowPct: null, quietDays: null, closeDatePassed: false }));
     expectOk(await admin.put("/admin/settings/mail", { host: "", user: "", password: "" }));
+  });
+});
+
+describe("zoho books", () => {
+  it("is off until credentials are saved, the secrets never come back, and only an admin syncs", async () => {
+    const admin = await as("admin");
+    const head = await as("salesHead");
+    expectError(await head.post("/admin/zoho/sync", {}), 403);
+    expectError(await head.post("/admin/settings/zoho/test"), 403);
+    expectOk(await admin.put("/admin/settings/zoho", { region: "in", organizationId: "", clientId: "", clientSecret: "", refreshToken: "", buField: "cf_business_unit", salespeople: {} }));
+    expectError(await admin.post("/admin/settings/zoho/test"), 409, "ZOHO_OFF");
+    expectError(await admin.post("/admin/zoho/sync", {}), 409, "ZOHO_OFF");
+    const saved = expectOk(await admin.put<Record<string, unknown>>("/admin/settings/zoho", { region: "in", organizationId: "123", clientId: "cid", clientSecret: "shh", refreshToken: "rt", buField: "cf_bu", salespeople: {} }));
+    expect(saved).toMatchObject({ organizationId: "123", clientSecretSet: true, refreshTokenSet: true });
+    expect(saved).not.toHaveProperty("clientSecret");
+    expect(saved).not.toHaveProperty("refreshToken");
+    // configured but Zoho is not reachable from here: a plain failure, nothing written
+    const r = await admin.post("/admin/settings/zoho/test");
+    expect([502, 409]).toContain(r.status);
+    expectOk(await admin.put("/admin/settings/zoho", { region: "in", organizationId: "", clientId: "", clientSecret: "", refreshToken: "", buField: "cf_business_unit", salespeople: {} }));
+    expect(expectOk(await admin.get<{ rows: unknown[] }>("/billings")).rows).toEqual([]);
+    expectError(await (await as("presales")).get("/billings"), 403);
   });
 });
