@@ -17,7 +17,16 @@ export type UserKey = keyof typeof USERS;
 export const uid = () => `e2e${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 /** Navigates and waits for the page to settle so typing lands after hydration. */
-export const go = (page: Page, url: string) => page.goto(url, { waitUntil: "networkidle" });
+export const go = async (page: Page, url: string) => {
+  try {
+    return await page.goto(url, { waitUntil: "networkidle" });
+  } catch (e) {
+    // A navigation the app itself interrupts (a sign-in redirect landing at the same moment) aborts the first
+    // request; the page is fine, so go once more rather than fail the test on the race
+    if (!/ERR_ABORTED/.test(String(e))) throw e;
+    return await page.goto(url, { waitUntil: "networkidle" });
+  }
+};
 
 export async function login(page: Page, key: UserKey) {
   await go(page, "/login");
