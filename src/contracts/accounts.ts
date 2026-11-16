@@ -23,6 +23,10 @@ export const accountListQuery = z.object({
   industry: z.string().uuid().optional(),
   segment: z.string().uuid().optional(),
   owner: z.string().uuid().optional(),
+  /** Created on or after this day (yyyy-mm-dd) */
+  since: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  /** Accounts with an open deal */
+  open: boolish.optional(),
   includeDeleted: boolish.optional(),
 });
 

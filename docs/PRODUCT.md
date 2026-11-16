@@ -114,7 +114,11 @@ open stage (a re-quote in Negotiation is real), once the deal has at least one l
 opens it and lands on one cost grid (nothing else on the tab), enters the unit purchase cost on every line that is
 not own IP, by hand or read out of the vendors' quotations, and completes it the moment the last cost is in; while it is open
 nobody but an admin changes what is sold (sales may still set prices, presales still costs own-IP lines). Own-IP
-lines take the product's standard cost by default; presales may enter their cost. "Sales will add pricing per
+lines take the product's standard cost by default; presales may enter their cost. **Who sees what on the Lines
+tab is decided by the role, never by what happens to be editable**: the assigned presales engineer always gets the
+BOQ grid (frozen, own-IP costs only, while purchase is pricing) and never purchase's cost grid, "Enter costs" or
+"Import vendor quotes"; the assigned buyer gets the cost grid alone; sales gets the table. Presales sees purchase's
+costs read-only. "Sales will add pricing per
 product after getting prices from Purchase."
 
 Only one presales request and one pricing request can be open on a deal at a time. Either can be cancelled or
@@ -197,15 +201,22 @@ gone well (won, advanced, new pipeline) and what is lagging (pushed, past close,
 
 ## 11. Home and analytics
 
-Sales roles land on **Home**: "first glance should show numbers + todo" (the numbers, then "Needs you": the deals
-whose current step is mine, overdue first, and the other things worth a look), then "as we scroll down there should
-be more analytics", and "analytics should be filterable". Numbers: open pipeline, commit this quarter, won this fiscal year against target, win rate,
-average expected GM (amber only when the admin sets a threshold under Settings → Alerts). To-do: approvals waiting
-on me, deals past their close date, missing or overdue next steps, my overdue requests. Charts, filterable by period, BU, Sub BU, OEM and sales person:
-funnel by stage, pipeline by BU, by OEM, by Sub BU, forecast split and (for managers) by sales person. "Dashboard
-elements should be clickable and should take to the selected detailed view."
+Sales roles land on **Home**: the numbers first, then the charts, and only at the very end one or two short lists;
+"analytics should be filterable" (period, BU, Sub BU, OEM, sales person) and "dashboard elements should be
+clickable and should take to the selected detailed view", so **every number, bar, slice, heat cell and strip figure
+opens the filtered list behind it** (deals past their close date, deals in a stage for 31–60 days, deals opened or
+won on a day, stage changes in an hour, accounts added in the window, leads converted, and so on), and the list
+says what it is filtered by. Numbers: open pipeline, commit this quarter, won this fiscal year against target,
+past close date, win rate, average expected GM (amber only when the admin sets a threshold under Settings →
+Alerts). Charts: deal flow per day, forecast split, when deals move, open by BU, backlog ageing, who carries the
+load, price approvals, stage performance, pipeline by stage, OEM, Sub BU and BU. Lists, last: deals past their
+close date and deals with a missing or overdue next step, six rows each with the full list one click away.
 
-Presales and purchase land on **My work** instead and do not see the funnel.
+**Needs you** is its own page, reached from the sidebar (with the count) and from the top-bar task icon (count and
+a quick list): the deals whose current step is mine, overdue first, with the step and the due date; for a manager
+also "waiting on your team"; and the other things worth a look (approvals waiting on me, my overdue requests, close
+dates passed, next steps missing). Presales and purchase land on it: their request queue, overdue first, with one
+line saying what is left to do. They do not see the funnel.
 
 ## 12. Master data
 
@@ -233,6 +244,7 @@ Every permission is enforced on the server on every route; hiding a button is ne
 | Documents | ✓ | team | own | non-sales kinds on assigned deals | non-sales kinds on assigned deals |
 | Approvals | decide when listed | decide when listed | request; decide when listed | – | – |
 | Home dashboard, pipeline review | all | team | own | – | – |
+| Needs you | own steps, team | own steps, team | own steps | assigned requests | assigned requests |
 | Users, master data, approval rules, settings, audit log | ✓ | targets only | – | – | – |
 | Export | same as the list | same | same | same, technical columns | same, technical columns |
 

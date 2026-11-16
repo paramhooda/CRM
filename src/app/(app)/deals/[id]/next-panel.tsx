@@ -27,7 +27,7 @@ import type { LineField } from "@/domain/lines";
 import { SendProposalDialog } from "./send-proposal-dialog";
 
 type Person = { id: string; fullName: string };
-type Deal = Pick<DealView, "id" | "version" | "stage" | "name" | "moves" | "facts" | "requestAbility" | "presalesRequests" | "pricingRequests" | "account" | "primaryContact" | "primaryContactId" | "nextStep" | "nextStepDate" | "canEdit" | "lines" | "lineEditable" | "quotes" | "documents">;
+type Deal = Pick<DealView, "id" | "version" | "stage" | "name" | "moves" | "facts" | "requestAbility" | "presalesRequests" | "pricingRequests" | "account" | "primaryContact" | "primaryContactId" | "nextStep" | "nextStepDate" | "canEdit" | "lines" | "lineEditable" | "quotes" | "documents" | "viewer">;
 /** Fired by the Lines tab when every line has a cost, so the panel can open "Complete pricing" */
 export const ALL_COSTED_EVENT = "crm:all-costed";
 
@@ -43,12 +43,14 @@ export function NextPanel({ deal, next, presalesPeople, purchasePeople, sales, m
   const router = useRouter();
   const L = useLookups();
   const [dialog, setDialog] = useState<Dialog | null>(null);
-  // The inline cost grid on the Lines tab says when the last cost is in: the panel then offers to complete pricing
+  // Costing is the assigned buyer's job (an admin may stand in); presales only ever sets own-IP costs
+  const buyer = deal.viewer.isAssignedPurchase || actor.role === "ADMIN";
+  // The inline cost grid on the Lines tab says when the last cost is in: the panel then offers the buyer to complete pricing
   useEffect(() => {
-    const onDone = () => { const pr = deal.pricingRequests.find((r) => OPEN.includes(r.status)); if (pr) setDialog({ type: "finish", kind: "pricing", requestId: pr.id }); };
+    const onDone = () => { const pr = deal.pricingRequests.find((r) => OPEN.includes(r.status) && (r.assignedToId === actor.id || actor.role === "ADMIN")); if (pr) setDialog({ type: "finish", kind: "pricing", requestId: pr.id }); };
     window.addEventListener(ALL_COSTED_EVENT, onDone);
     return () => window.removeEventListener(ALL_COSTED_EVENT, onDone);
-  }, [deal.pricingRequests]);
+  }, [deal.pricingRequests, actor.id, actor.role]);
   const [busy, setBusy] = useState(false);
   const current = next.steps.find((s) => s.current);
   const openRequest = (owner: Step["owner"]) => (owner === "PURCHASE" ? deal.pricingRequests : deal.presalesRequests).find((r) => OPEN.includes(r.status));
@@ -93,7 +95,8 @@ export function NextPanel({ deal, next, presalesPeople, purchasePeople, sales, m
       case "ATTACH_DOCUMENT": return <Button size="sm" onClick={() => setDialog({ type: "upload", kindId: null, title: "Attach the customer's requirement" })}>Attach document</Button>;
       case "ATTACH_PO": return <Button size="sm" onClick={() => setDialog({ type: "upload", kindId: poKind, title: "Attach the customer's PO" })}>Attach PO</Button>;
       case "ADD_LINES": return canAdd && sales ? <Button size="sm" onClick={() => setDialog({ type: "line" })}>Add line</Button> : <Button asChild size="sm"><Link href={`/deals/${deal.id}?tab=lines`}>Build the BOQ <ArrowRight /></Link></Button>;
-      case "ENTER_COSTS": return deal.lines.some((l) => l.editable.includes("cost")) ? <Button size="sm" onClick={() => setDialog({ type: "grid", mode: "cost" })}>Enter costs</Button> : lines;
+      // Own-IP costs are set in the BOQ grid; the cost grid itself is the buyer's
+      case "ENTER_COSTS": return buyer && deal.lines.some((l) => l.editable.includes("cost")) ? <Button size="sm" onClick={() => setDialog({ type: "grid", mode: "cost" })}>Enter costs</Button> : lines;
       case "SET_PRICES": return deal.lines.some((l) => l.editable.includes("price")) ? <Button size="sm" onClick={() => setDialog({ type: "grid", mode: "price" })}>Set prices</Button> : lines;
       case "ADVANCE": case "CLOSE_WON": case "RESUME": case "REOPEN": {
         const move = moveFor(step);
@@ -168,7 +171,7 @@ export function NextPanel({ deal, next, presalesPeople, purchasePeople, sales, m
       {dialog?.type === "upload" && <UploadDialog dealId={deal.id} sales={actor.role !== "PRESALES" && actor.role !== "PURCHASE"} kindId={dialog.kindId} title={dialog.title} onClose={() => setDialog(null)} />}
       {dialog?.type === "contact" && <SetContactDialog dealId={deal.id} version={deal.version} account={deal.account} current={deal.primaryContactId} onClose={() => setDialog(null)} />}
       {dialog?.type === "grid" && (
-        <PriceGridDialog dealId={deal.id} version={deal.version} lines={deal.lines} mode={dialog.mode} sales={sales} onClose={() => setDialog((d) => (d?.type === "grid" ? null : d))}
+        <PriceGridDialog dealId={deal.id} version={deal.version} lines={deal.lines} mode={dialog.mode} sales={sales} vendorImport={buyer} onClose={() => setDialog((d) => (d?.type === "grid" ? null : d))}
           onSaved={(r) => {
             // Costs all in: go straight to completing the pricing request, one click less
             const pr = deal.pricingRequests.find((x) => OPEN.includes(x.status) && x.assignedToId === actor.id);

@@ -22,13 +22,15 @@ const listSelect = {
 
 export type AccountListRow = Prisma.AccountGetPayload<{ select: typeof listSelect }>;
 
-export type AccountFilters = { q?: string; industryId?: string; segmentId?: string; ownerId?: string; includeDeleted?: boolean };
+export type AccountFilters = { q?: string; industryId?: string; segmentId?: string; ownerId?: string; /** Created on or after this day (yyyy-mm-dd) */ since?: string; /** Has at least one open deal; both are what Home's Accounts numbers open */ open?: boolean; includeDeleted?: boolean };
 
 export function accountListWhere(f: AccountFilters): Prisma.AccountWhereInput {
   return {
     industryId: f.industryId,
     segmentId: f.segmentId,
     ownerId: f.ownerId,
+    createdAt: f.since ? { gte: new Date(`${f.since}T00:00:00+05:30`) } : undefined,
+    ...(f.open ? { deals: { some: { deletedAt: null, stage: { in: ["QUALIFIED", "BOQ", "PROPOSAL_SUBMITTED", "NEGOTIATION"] } } } } : {}),
     ...(f.q ? { OR: [{ name: { contains: f.q, mode: "insensitive" } }, { code: { contains: f.q, mode: "insensitive" } }, { gstin: { contains: f.q.toUpperCase() } }, { city: { contains: f.q, mode: "insensitive" } }] } : {}),
   };
 }

@@ -1,8 +1,9 @@
 "use client";
 import { useSearchParams } from "next/navigation";
-import { FilterBar, type FilterDef } from "./filter-bar";
+import { FilterBar, type ChipDef, type FilterDef } from "./filter-bar";
 import { useActor, useLookups } from "./providers";
 import { periodOptions } from "@/domain/fiscal";
+import { AGE_BUCKETS } from "@/domain/stages";
 import { FORECAST_LABEL } from "./pills";
 
 export type OwnerOption = { id: string; fullName: string };
@@ -21,5 +22,16 @@ export function DealFilters({ owners, stages, forecast, period = true, search = 
   filters.push({ key: "sub_bu", label: "Sub BU", options: L.subBusinessUnits.filter((s) => !bu || s.businessUnitId === bu).map((s) => ({ value: s.id, label: s.name })) });
   filters.push({ key: "oem", label: "OEM", options: L.oems.map((o) => ({ value: o.id, label: o.name })) });
   if (actor.role !== "SALES" && owners.length > 1) filters.push({ key: "owner", label: "Sales person", options: owners.map((o) => ({ value: o.id, label: o.fullName })) });
-  return <FilterBar filters={filters} search={search ? { placeholder: "Search deals, accounts…" } : undefined} />;
+  // What Home's tiles and charts open: the same filters are offered here so the list says what it shows
+  if (stages) {
+    filters.push({ key: "past_close", label: "Overdue", allLabel: "Overdue: any", options: [{ value: "true", label: "Past close date" }] });
+    filters.push({ key: "next_step", label: "Next step", allLabel: "Next step: any", options: [{ value: "missing", label: "Missing or overdue" }, { value: "overdue", label: "Overdue" }] });
+    filters.push({ key: "age", label: "In stage for", allLabel: "In stage: any", options: AGE_BUCKETS.map((b) => ({ value: b.key, label: b.label })) });
+  }
+  const chips: ChipDef[] = [
+    { key: "created_on", label: (v) => `Opened on ${v}` },
+    { key: "won_on", label: (v) => `Won on ${v}` },
+    { key: "moved_on", label: (v) => `Stage changed on ${v}${params.get("hour") ? ` at ${params.get("hour")!.padStart(2, "0")}:00` : ""}`, also: ["hour"] },
+  ];
+  return <FilterBar filters={filters} chips={chips} search={search ? { placeholder: "Search deals, accounts…" } : undefined} />;
 }

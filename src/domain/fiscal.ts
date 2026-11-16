@@ -107,6 +107,16 @@ export function periodOptions(now = new Date()): { key: PeriodKey | string; labe
   ];
 }
 
+/** The instants that make up one Indian business day (`yyyy-mm-dd`), optionally one hour of it; null when malformed. */
+export function istDayRange(day: string, hour?: number): { from: Date; to: Date } | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
+  const start = new Date(`${day}T00:00:00Z`).getTime() - IST_OFFSET_MIN * 60_000;
+  if (Number.isNaN(start)) return null;
+  const h = hour !== undefined && hour >= 0 && hour <= 23 ? hour : null;
+  const from = new Date(start + (h ?? 0) * 3_600_000);
+  return { from, to: new Date(from.getTime() + (h === null ? 86_400_000 : 3_600_000)) };
+}
+
 /** Days from `a` to `b` (fractional), for time-in-stage. */
 export function daysBetween(a: Date, b: Date): number {
   return Math.round(((b.getTime() - a.getTime()) / 86_400_000) * 100) / 100;

@@ -16,6 +16,21 @@ export type Viewer = {
   isApprover: boolean;
 };
 
+export type LinesWorkspace = "boq" | "costs" | "table";
+
+/**
+ * What the Lines tab is for the viewer. Presales assigned to the deal builds the BOQ (and never sees a price);
+ * purchase assigned to the deal enters costs (and nothing else); everyone else gets the table with whatever the
+ * line whitelist allows. The role decides, not the whitelist: a presales engineer whose lines are frozen by an
+ * open pricing request still has the BOQ grid, read-only, never purchase's cost grid.
+ */
+export function linesWorkspace(v: Pick<Viewer, "role" | "isAssignedPresales" | "isAssignedPurchase">, open: boolean): LinesWorkspace {
+  if (!open) return "table";
+  if (v.role === "PRESALES" && v.isAssignedPresales) return "boq";
+  if (v.role === "PURCHASE" && v.isAssignedPurchase) return "costs";
+  return "table";
+}
+
 /** Names and due dates the panel needs to say who is waited on. Dates are yyyy-mm-dd. */
 export type People = { owner: string; presales: string | null; purchase: string | null; presalesDue: string | null; pricingDue: string | null };
 

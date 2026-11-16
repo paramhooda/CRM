@@ -26,13 +26,14 @@ type Row = Prisma.LeadGetPayload<{ select: typeof select }>;
 const out = (r: Row) => ({ ...r, estimatedValue: r.estimatedValue?.toString() ?? null, leadSourceId: r.leadSource.id, industryId: r.industry?.id ?? null, segmentId: r.segment?.id ?? null, businessUnitId: r.businessUnit?.id ?? null, ownerId: r.owner.id });
 export type LeadRow = ReturnType<typeof out>;
 
-export type LeadFilters = { q?: string; status?: string; sourceId?: string; ownerId?: string; includeDeleted?: boolean };
+export type LeadFilters = { q?: string; status?: string; sourceId?: string; ownerId?: string; /** Created on or after this day (yyyy-mm-dd); Home's "new leads" number opens this */ since?: string; includeDeleted?: boolean };
 
 function listWhere(f: LeadFilters): Prisma.LeadWhereInput {
   return {
     status: f.status as Prisma.LeadWhereInput["status"],
     leadSourceId: f.sourceId,
     ownerId: f.ownerId,
+    createdAt: f.since ? { gte: new Date(`${f.since}T00:00:00+05:30`) } : undefined,
     ...(f.q ? { OR: [{ companyName: { contains: f.q, mode: "insensitive" } }, { contactName: { contains: f.q, mode: "insensitive" } }, { code: { contains: f.q, mode: "insensitive" } }, { contactEmail: { contains: f.q.toLowerCase() } }] } : {}),
   };
 }

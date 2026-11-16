@@ -20,7 +20,7 @@ for (const key of ["admin", "salesHead", "rep", "presales", "purchase"] as UserK
 test("a demo login signs in as that role in one click", async ({ page }) => {
   await go(page, "/login");
   await page.getByRole("button", { name: /Presales · Rakesh Yadav/ }).click();
-  await expect(page).toHaveURL(/\/my-work$/);
+  await expect(page).toHaveURL(/\/needs-you$/);
   await page.getByRole("button", { name: "Account menu" }).click();
   await expect(page.getByRole("menu").getByText("Rakesh Yadav")).toBeVisible();
 });
@@ -37,7 +37,7 @@ test("wrong password is refused with a clear message, and the form stays usable"
 test("support roles cannot open the sales home or funnel", async ({ page }) => {
   await login(page, "presales");
   await go(page, "/home");
-  await expect(page).toHaveURL(/\/my-work$/);
+  await expect(page).toHaveURL(/\/needs-you$/);
   const r = await page.request.get("/api/v1/metrics/home");
   expect(r.status()).toBe(403);
 });
@@ -45,16 +45,17 @@ test("support roles cannot open the sales home or funnel", async ({ page }) => {
 test("the sidebar is one line per module, minimises from its own button, and remembers it", async ({ page }) => {
   await login(page, "salesHead");
   const nav = page.locator("[data-sidebar='sidebar']");
-  for (const label of ["Home", "Deals", "Accounts", "Contacts", "Leads", "Approvals", "Pipeline review", "Targets"]) await expect(nav.getByRole("link", { name: new RegExp(`^${label}`) })).toBeVisible();
+  for (const label of ["Home", "Needs you", "Deals", "Accounts", "Contacts", "Leads", "Approvals", "Pipeline review", "Targets"]) await expect(nav.getByRole("link", { name: new RegExp(`^${label}`) })).toBeVisible();
   // Creating things lives on each module's page, not in the navigation
   await expect(nav.getByRole("link", { name: /New deal|All open|Board|Closed-won/ })).toHaveCount(0);
   await expect(nav.getByText("Admin", { exact: true })).toHaveCount(0);
   await expect(nav.getByPlaceholder("Filter navigator")).toHaveCount(0);
-  // what needs you lives in the top bar, as in every CRM: a task icon with the count and a quick list
+  // what needs you is its own module (left) and a task icon with the count and a quick list (top); both open the same page
   await page.getByRole("button", { name: /^Needs you: \d+$/ }).click();
   await expect(page.getByRole("menu").getByText("Needs you", { exact: true })).toBeVisible();
-  await expect(page.getByRole("menuitem", { name: "See everything that needs you" })).toBeVisible();
-  await page.keyboard.press("Escape");
+  await page.getByRole("menuitem", { name: "See everything that needs you" }).click();
+  await expect(page).toHaveURL(/\/needs-you$/);
+  await expect(page.getByRole("heading", { name: "Needs you" })).toBeVisible();
   await nav.getByRole("button", { name: "Minimise" }).click();
   await expect(page.locator("[data-slot='sidebar']").first()).toHaveAttribute("data-state", "collapsed");
   const railWidth = async () => (await page.locator("[data-slot='sidebar-container']").boundingBox())!.width;

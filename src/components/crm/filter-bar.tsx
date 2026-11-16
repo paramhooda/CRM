@@ -10,9 +10,11 @@ import { cn } from "@/lib/utils";
 
 export type FilterOption = { value: string; label: string };
 export type FilterDef = { key: string; label: string; options: FilterOption[]; width?: string; /** The text of the "everything" row, default "<label>: all" */ allLabel?: string };
+/** A filter that arrives in the URL from a chart or a tile (a day, a date) rather than from a select: shown as a removable chip. */
+export type ChipDef = { key: string; label: (value: string) => string; /** Other params that go with it (an hour with its day) */ also?: string[] };
 
 /** The one filter bar: a search box and selects, all written to the URL so lists, charts and exports agree. */
-export function FilterBar({ filters, search, className, children }: { filters: FilterDef[]; search?: { placeholder: string }; className?: string; children?: React.ReactNode }) {
+export function FilterBar({ filters, chips = [], search, className, children }: { filters: FilterDef[]; chips?: ChipDef[]; search?: { placeholder: string }; className?: string; children?: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -27,7 +29,9 @@ export function FilterBar({ filters, search, className, children }: { filters: F
   }
 
   const apply = (patch: Record<string, string | null>) => startTransition(() => router.replace(`${pathname}${queryString(params, patch)}`, { scroll: false }));
-  const active = filters.filter((f) => params.get(f.key)).length + (params.get("q") ? 1 : 0);
+  const shownChips = chips.filter((c) => params.get(c.key));
+  const active = filters.filter((f) => params.get(f.key)).length + shownChips.length + (params.get("q") ? 1 : 0);
+  const chipClear = (c: ChipDef): Record<string, null> => Object.fromEntries([c.key, ...(c.also ?? [])].map((k) => [k, null]));
 
   return (
     <div className={cn("mb-4 flex flex-wrap items-center gap-2", className)}>
@@ -56,9 +60,14 @@ export function FilterBar({ filters, search, className, children }: { filters: F
           </SelectContent>
         </Select>
       ))}
+      {shownChips.map((c) => (
+        <Button key={c.key} variant="outline" size="sm" className="rounded-full" onClick={() => apply(chipClear(c))} aria-label={`Remove filter: ${c.label(params.get(c.key)!)}`}>
+          {c.label(params.get(c.key)!)} <X />
+        </Button>
+      ))}
       {children}
       {active > 0 && (
-        <Button variant="ghost" onClick={() => apply(Object.fromEntries([...filters.map((f) => [f.key, null]), ["q", null]]))}>
+        <Button variant="ghost" onClick={() => apply(Object.fromEntries([...filters.map((f) => [f.key, null]), ...chips.flatMap((c) => Object.entries(chipClear(c))), ["q", null]]))}>
           <X /> Clear
         </Button>
       )}

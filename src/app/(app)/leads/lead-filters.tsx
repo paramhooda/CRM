@@ -13,5 +13,5 @@ export function LeadFilters({ owners, showDeleted }: { owners: { id: string; ful
   ];
   if (actor.role !== "SALES" && owners.length > 1) filters.push({ key: "owner", label: "Owner", options: owners.map((o) => ({ value: o.id, label: o.fullName })) });
   if (showDeleted) filters.push({ key: "includeDeleted", label: "Deleted", options: [{ value: "true", label: "Include deleted" }] });
-  return <FilterBar filters={filters} search={{ placeholder: "Search company, contact, email…" }} />;
+  return <FilterBar filters={filters} chips={[{ key: "since", label: (v) => `Captured since ${v}` }]} search={{ placeholder: "Search company, contact, email…" }} />;
 }

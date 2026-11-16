@@ -105,7 +105,7 @@ export default async function DealPage({ params, searchParams }: { params: Promi
       </section>
       <StagePath stage={d.stage} needsPresales={d.needsPresales} heldFromStage={d.heldFromStage} lastOpenStage={d.lastOpenStage} />
       <div className="mt-4">
-        <NextPanel deal={{ id: d.id, version: d.version, stage: d.stage, moves: d.moves, facts: d.facts, requestAbility: d.requestAbility, presalesRequests: d.presalesRequests, pricingRequests: d.pricingRequests, account: d.account, primaryContactId: d.primaryContactId, nextStep: d.nextStep, nextStepDate: d.nextStepDate, canEdit: d.canEdit, lines: d.lines, lineEditable: d.lineEditable, name: d.name, primaryContact: d.primaryContact, quotes: d.quotes, documents: d.documents }} next={d.next} presalesPeople={presalesPeople} purchasePeople={purchasePeople} sales={sales} mailEnabled={mail.enabled} />
+        <NextPanel deal={{ id: d.id, version: d.version, stage: d.stage, moves: d.moves, facts: d.facts, requestAbility: d.requestAbility, presalesRequests: d.presalesRequests, pricingRequests: d.pricingRequests, account: d.account, primaryContactId: d.primaryContactId, nextStep: d.nextStep, nextStepDate: d.nextStepDate, canEdit: d.canEdit, lines: d.lines, lineEditable: d.lineEditable, viewer: d.viewer, name: d.name, primaryContact: d.primaryContact, quotes: d.quotes, documents: d.documents }} next={d.next} presalesPeople={presalesPeople} purchasePeople={purchasePeople} sales={sales} mailEnabled={mail.enabled} />
       </div>
 
       <DealTabs tab={["lines", "documents", "history"].includes(tab ?? "") ? tab! : d.canEditLines && !sales ? "lines" : "overview"}>
@@ -148,7 +148,7 @@ export default async function DealPage({ params, searchParams }: { params: Promi
         </TabsContent>
 
         <TabsContent value="lines" className="mt-4">
-          <LinesPanel dealId={d.id} version={d.version} lines={d.lines} sales={sales} lineEditable={d.lineEditable} totals={sales ? { value: d.dealValue, cost: d.totalCost, gm: d.expectedGmPct, arr: d.annualRecurringValue } : undefined} open={!closed} />
+          <LinesPanel dealId={d.id} version={d.version} lines={d.lines} sales={sales} viewer={d.viewer} frozen={d.facts.openPricingRequest} lineEditable={d.lineEditable} totals={sales ? { value: d.dealValue, cost: d.totalCost, gm: d.expectedGmPct, arr: d.annualRecurringValue } : undefined} open={!closed} />
         </TabsContent>
 
         <TabsContent value="documents" className="mt-4">

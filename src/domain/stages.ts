@@ -181,6 +181,16 @@ export function allowedMoves(f: DealFacts, actor: MoveActor): Move[] {
   return moves;
 }
 
+/** Days in the current stage, bucketed the same way on Home and in the deals list filter. */
+export const AGE_BUCKETS = [
+  { key: "0-7", label: "0–7 days", min: 0, max: 7 },
+  { key: "8-14", label: "8–14 days", min: 8, max: 14 },
+  { key: "15-30", label: "15–30 days", min: 15, max: 30 },
+  { key: "31-60", label: "31–60 days", min: 31, max: 60 },
+  { key: "60+", label: "Over 60 days", min: 61, max: Infinity },
+] as const;
+export type AgeBucketKey = (typeof AGE_BUCKETS)[number]["key"];
+
 /** The move for an action, if it applies in this stage (enabled or not). */
 export function findMove(f: DealFacts, actor: MoveActor, action: StageAction): Move | undefined {
   return allowedMoves(f, actor).find((m) => m.action === action);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DealFacts } from "@/domain/stages";
-import { canUploadDocument, nextActions, requestBlockers, type People, type Viewer } from "@/domain/workflow";
+import { canUploadDocument, linesWorkspace, nextActions, requestBlockers, type People, type Viewer } from "@/domain/workflow";
 
 const facts = (p: Partial<DealFacts> = {}): DealFacts => ({
   stage: "QUALIFIED", heldFromStage: null, lastOpenStage: null, needsPresales: true, deleted: false,
@@ -16,6 +16,19 @@ const presalesDone = viewer({ role: "PRESALES", canEdit: false });
 const purchase = viewer({ role: "PURCHASE", canEdit: false, isAssignedPurchase: true });
 const people: People = { owner: "Rakesh Pawar", presales: "Rakesh Yadav", purchase: "Meera Iyer", presalesDue: "2026-11-21", pricingDue: "2026-11-25" };
 const current = (f: DealFacts, v: Viewer) => nextActions(f, v, people).steps.find((s) => s.current);
+
+describe("lines workspace", () => {
+  it("is decided by who the viewer is, never by the whitelist: presales builds the BOQ, purchase costs, everyone else gets the table", () => {
+    expect(linesWorkspace(presales, true)).toBe("boq");
+    expect(linesWorkspace(presales, false)).toBe("table"); // closed deal
+    expect(linesWorkspace(presalesDone, true)).toBe("table"); // handed over: no open request of theirs
+    expect(linesWorkspace(purchase, true)).toBe("costs");
+    expect(linesWorkspace(viewer({ role: "PURCHASE", canEdit: false }), true)).toBe("table");
+    expect(linesWorkspace(rep, true)).toBe("table");
+    expect(linesWorkspace(head, true)).toBe("table");
+    expect(linesWorkspace(viewer({ role: "ADMIN", isManager: true }), true)).toBe("table");
+  });
+});
 
 describe("request rules", () => {
   it("presales is asked through Advance to BOQ in Qualified, and by hand only in BOQ with a document and no open request", () => {

@@ -25,7 +25,7 @@ export default async function LeadsPage({ searchParams }: { searchParams: Promis
   if (!can(actor.role, "leads.write")) redirect("/");
   const q = await searchParams;
   const query = parseListQuery(leadListQuery.extend(pagination.shape), q);
-  const [result, owners] = await Promise.all([listLeads(actor, { q: query.q, status: query.status, sourceId: query.source, ownerId: query.owner, includeDeleted: query.includeDeleted }, query), salesPeopleFor(actor)]);
+  const [result, owners] = await Promise.all([listLeads(actor, { q: query.q, status: query.status, sourceId: query.source, ownerId: query.owner, since: query.since, includeDeleted: query.includeDeleted }, query), salesPeopleFor(actor)]);
   const columns: Column<LeadRow>[] = [
     { key: "company", header: "Company", sort: "company", cell: (r) => <span>{r.companyName}{r.deletedAt && <span className="ml-2 text-xs text-destructive">(deleted)</span>}</span> },
     { key: "contact", header: "Contact", cell: (r) => <span>{r.contactName}<span className="block text-xs text-muted-foreground">{r.designation ?? r.contactEmail ?? ""}</span></span>, hideBelow: "md" },

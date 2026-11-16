@@ -7,7 +7,7 @@ import { activeRules, approvalStateFor, dealDetailInclude, dealFacts, dealListWh
 import { nextActions } from "@/domain/workflow";
 import type { DealListQuery } from "@/contracts/deals";
 import { fiscalQuarterOf, fiscalYearOf, fiscalYearRange, quarterRange, fyLabel } from "@/domain/fiscal";
-import { OPEN_STAGES, STAGE_META, isOpen, type Stage } from "@/domain/stages";
+import { AGE_BUCKETS, OPEN_STAGES, STAGE_META, isOpen, type Stage } from "@/domain/stages";
 import { toNumber } from "@/domain/money";
 
 const openStages: Stage[] = [...OPEN_STAGES, "HOLD"];
@@ -136,8 +136,7 @@ export async function homeMetrics(actor: Actor, f: DealListQuery, window: HomeWi
   const buOf = (ls: { businessUnit: { id: string } }[]) => new Set(ls.map((l) => l.businessUnit.id));
   const bus = new Map<string, { id: string; name: string; colourToken: string }>();
   for (const l of lines) bus.set(l.businessUnit.id, l.businessUnit);
-  const ageBuckets = [{ key: "0-7", label: "0–7 days", min: 0, max: 7 }, { key: "8-14", label: "8–14 days", min: 8, max: 14 }, { key: "15-30", label: "15–30 days", min: 15, max: 30 }, { key: "31-60", label: "31–60 days", min: 31, max: 60 }, { key: "60+", label: "Over 60 days", min: 61, max: Infinity }];
-  const ageing = (ds: typeof pipeline) => ageBuckets.map((b) => { const xs = ds.filter((d) => daysIn(d) >= b.min && daysIn(d) <= b.max); return { key: b.key, label: b.label, count: xs.length, value: Math.round(sum(xs, value)) }; });
+  const ageing = (ds: typeof pipeline) => AGE_BUCKETS.map((b) => { const xs = ds.filter((d) => daysIn(d) >= b.min && daysIn(d) <= b.max); return { key: b.key, label: b.label, count: xs.length, value: Math.round(sum(xs, value)) }; });
 
   return {
     period: { fy: fyLabel(fy), quarter: `Q${q}`, quarterLabel: thisQ.label },
@@ -235,12 +234,12 @@ export type MyAction = { id: string; code: string; name: string; account: string
  * (their own deals, the requests assigned to them, the approvals waiting on them), overdue first. For a manager,
  * steps that belong to a team member count separately as "waiting on your team".
  */
-export async function myActions(actor: Actor): Promise<{ rows: MyAction[]; count: number; team: number }> {
+export async function myActions(actor: Actor): Promise<{ rows: MyAction[]; count: number; team: number; teamRows: MyAction[] }> {
   const deals = await db.deal.findMany({ where: { AND: [await dealWhere(actor), { stage: { in: openStages } }] }, include: dealDetailInclude, orderBy: { updatedAt: "desc" }, take: 400 });
   const rules = await activeRules();
   const today = todayDate();
   const rows: MyAction[] = [];
-  let team = 0;
+  const teamRows: MyAction[] = [];
   for (const deal of deals) {
     const matched = rulesMatchFor(deal, rules);
     const facts = dealFacts(deal, approvalStateFor(deal, rules), matched.map((m) => m.rule.name));
@@ -248,13 +247,14 @@ export async function myActions(actor: Actor): Promise<{ rows: MyAction[]; count
     const people = peopleFor(deal);
     const next = nextActions(facts, viewer, people);
     const cur = next.steps.find((s) => s.current);
-    if (!cur) continue;
-    const someoneElsesDeal = cur.owner === "SALES" && deal.ownerId !== actor.id;
-    if (someoneElsesDeal && cur.mine) team++;
-    if (!cur.mine || someoneElsesDeal) continue;
+    if (!cur || !cur.mine) continue;
     const due = cur.owner === "PRESALES" ? people.presalesDue : cur.owner === "PURCHASE" ? people.pricingDue : cur.owner === "SALES" ? (deal.nextStepDate ?? deal.expectedCloseDate).toISOString().slice(0, 10) : null;
-    rows.push({ id: deal.id, code: deal.code, name: deal.name, account: deal.account.name, stage: deal.stage, owner: deal.owner.fullName, step: cur.label, action: cur.action ?? null, headline: next.headline, due, overdue: !!due && new Date(due) < today });
+    const row: MyAction = { id: deal.id, code: deal.code, name: deal.name, account: deal.account.name, stage: deal.stage, owner: deal.owner.fullName, step: cur.label, action: cur.action ?? null, headline: next.headline, due, overdue: !!due && new Date(due) < today };
+    // A sales step on a team member's deal is theirs to do; the manager sees it as "waiting on your team"
+    (cur.owner === "SALES" && deal.ownerId !== actor.id ? teamRows : rows).push(row);
   }
-  rows.sort((a, b) => Number(b.overdue) - Number(a.overdue) || (a.due ?? "9999").localeCompare(b.due ?? "9999"));
-  return { rows: rows.slice(0, 50), count: rows.length, team };
+  const byDue = (a: MyAction, b: MyAction) => Number(b.overdue) - Number(a.overdue) || (a.due ?? "9999").localeCompare(b.due ?? "9999");
+  rows.sort(byDue);
+  teamRows.sort(byDue);
+  return { rows: rows.slice(0, 50), count: rows.length, team: teamRows.length, teamRows: teamRows.slice(0, 50) };
 }

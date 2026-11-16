@@ -73,6 +73,18 @@ export const dealListQuery = z.object({
   q: z.string().trim().max(100).optional(),
   account_id: uuid.optional(),
   open: boolish.optional(),
+  // What Home's tiles and charts open; every one is a view of open deals (never on hold) except the day filters
+  /** Open, not on hold, expected close date in the past */
+  past_close: boolish.optional(),
+  /** Open, not on hold: no next step, or (`overdue`) a next step whose date has passed */
+  next_step: z.enum(["missing", "overdue"]).optional(),
+  /** Days in the current stage, by Home's ageing bucket */
+  age: z.enum(["0-7", "8-14", "15-30", "31-60", "60+"]).optional(),
+  /** Opened, won, or moved stage on this Indian business day (yyyy-mm-dd); `hour` narrows `moved_on` */
+  created_on: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  won_on: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  moved_on: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  hour: z.coerce.number().int().min(0).max(23).optional(),
   includeDeleted: boolish.optional(),
 });
 export type DealListQuery = z.infer<typeof dealListQuery>;

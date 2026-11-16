@@ -94,7 +94,7 @@ test("sales is told to attach the customer's requirement; Advance to BOQ takes t
 
 test("presales lands on the deal from My work (opening it starts the request), costs the own-IP line and submits the BOQ to purchase, never seeing a price", async ({ browser }) => {
   const { context, page } = await signedIn(browser, "presales");
-  await go(page, "/my-work");
+  await go(page, "/needs-you");
   const row = page.locator("section[aria-label='Open requests']").getByText(dealName).locator("xpath=ancestor::div[contains(@class,'flex-wrap')][1]");
   await expect(row.locator("[data-slot=todo]")).toHaveText("Not started");
   await row.getByRole("link", { name: "Open deal" }).click();
@@ -108,6 +108,9 @@ test("presales lands on the deal from My work (opening it starts the request), c
   const boq = page.getByRole("region", { name: "BOQ" });
   await expect(boq.locator("[data-slot=boq-grid] thead")).not.toContainText(/price/i);
   await expect(boq.getByLabel("Own-IP cost for row 1")).toBeDisabled(); // a Dell line: purchase prices it
+  // purchase's job is nowhere on presales' page
+  await expect(page.getByRole("region", { name: "Enter purchase costs" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Import vendor quotes|Enter costs/ })).toHaveCount(0);
   await boq.getByLabel("Own-IP cost for row 2").fill("120000");
   await boq.getByRole("button", { name: "Save BOQ" }).click();
   await expect(page.getByText(/BOQ saved: 3 lines/)).toBeVisible();
@@ -127,7 +130,7 @@ test("presales lands on the deal from My work (opening it starts the request), c
 
 test("sales sees purchase has the deal; purchase is told which lines to cost and can only complete once they are", async ({ browser }) => {
   const rep = await signedIn(browser, "rep");
-  await go(rep.page, "/home");
+  await go(rep.page, "/needs-you");
   // nothing on the rep: the deal is with purchase
   await expect(rep.page.locator("[data-slot=needs-you]").getByText(dealName)).toHaveCount(0);
   await go(rep.page, dealUrl);
@@ -142,7 +145,7 @@ test("sales sees purchase has the deal; purchase is told which lines to cost and
   await rep.context.close();
 
   const buyer = await signedIn(browser, "purchase");
-  await go(buyer.page, "/my-work");
+  await go(buyer.page, "/needs-you");
   await buyer.page.locator("section[aria-label='Open requests']").getByText(dealName).locator("xpath=ancestor::div[contains(@class,'flex-wrap')][1]").getByRole("link", { name: "Open deal" }).click();
   await expect(headline(buyer.page)).toHaveText("Your next step: enter the purchase cost on the remaining line and complete pricing");
   // Opening the deal started the request and landed on the lines, with the cost grid ready; one line shows no cost

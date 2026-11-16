@@ -28,7 +28,7 @@ const key = () => `r${++seq}`;
  * sends the whole change in one PATCH. Presales lands here; prices are never shown. Own-IP costs are editable when
  * the viewer may set them.
  */
-export function BoqGrid({ dealId, version, lines, editable, onSaved }: { dealId: string; version: number; lines: GridSourceLine[]; editable: { thirdParty: LineField[]; ownIp: LineField[] }; onSaved?: () => void }) {
+export function BoqGrid({ dealId, version, lines, editable, frozen = false, onSaved }: { dealId: string; version: number; lines: GridSourceLine[]; editable: { thirdParty: LineField[]; ownIp: LineField[] }; /** Purchase is pricing: what is sold cannot change, only the own-IP cost */ frozen?: boolean; onSaved?: () => void }) {
   const L = useLookups();
   const router = useRouter();
   const ai = useAiEnabled();
@@ -88,7 +88,7 @@ export function BoqGrid({ dealId, version, lines, editable, onSaved }: { dealId:
   return (
     <section className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4" aria-label="BOQ">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div><h2 className="text-sm font-semibold">Bill of quantities</h2><p className="text-xs text-muted-foreground">What the customer buys: products from the catalogue or custom items. One Save covers every row.</p></div>
+        <div><h2 className="text-sm font-semibold">Bill of quantities</h2><p className="text-xs text-muted-foreground">{frozen ? "Purchase is pricing these lines; they are frozen until pricing completes. Own-IP costs can still be set." : "What the customer buys: products from the catalogue or custom items. One Save covers every row."}</p></div>
         <div className="flex gap-2">
           {canAdd && ai && <Button size="sm" variant="outline" onClick={() => setImporting(true)}><FileUp /> Import from document</Button>}
           {canAdd && <Button size="sm" variant="outline" onClick={addRow}><Plus /> Add row</Button>}

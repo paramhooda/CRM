@@ -77,6 +77,17 @@ test("presales and purchase see only their assigned deals, never prices, and nev
     await go(s.page, `/deals/${assigned.id}?tab=lines`);
     await expect(s.page.locator("table thead tr").first()).not.toContainText("Sales price");
     await expect(s.page.getByText("Expected GM")).toHaveCount(0);
+    // Both requests are open at once: presales keeps the BOQ grid (frozen, own-IP cost only) and is never offered
+    // purchase's cost grid; purchase gets the cost grid and nothing of the BOQ
+    if (key === "presales") {
+      await expect(s.page.getByRole("region", { name: "BOQ" })).toBeVisible();
+      await expect(s.page.getByText(/frozen until pricing completes/)).toBeVisible();
+      await expect(s.page.getByRole("button", { name: /Add row|Enter costs|Import vendor quotes/ })).toHaveCount(0);
+      await expect(s.page.getByRole("region", { name: "Enter purchase costs" })).toHaveCount(0);
+    } else {
+      await expect(s.page.getByRole("region", { name: "Enter purchase costs" })).toBeVisible();
+      await expect(s.page.getByRole("region", { name: "BOQ" })).toHaveCount(0);
+    }
     // The customer PO is sales-only; the solution document is not
     expect(view.documents.map((d) => d.id)).not.toContain(poDoc.id);
     expect(view.documents.map((d) => d.id)).toContain(solDoc.id);

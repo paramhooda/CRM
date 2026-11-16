@@ -3,7 +3,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useTheme } from "next-themes";
-import { Briefcase, Building2, CheckSquare, ClipboardList, Contact, Home, KeyRound, ListChecks, ListTodo, LogOut, Moon, Package, PanelLeftClose, PanelLeftOpen, Plus, ScrollText, Search, Settings2, ShieldCheck, SlidersHorizontal, Sun, Target, Users, UserSquare2, type LucideIcon } from "lucide-react";
+import { Briefcase, Building2, CheckSquare, ClipboardList, Contact, Home, KeyRound, ListTodo, LogOut, Moon, Package, PanelLeftClose, PanelLeftOpen, Plus, ScrollText, Search, Settings2, ShieldCheck, SlidersHorizontal, Sun, Target, Users, UserSquare2, type LucideIcon } from "lucide-react";
 import { Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarRail, SidebarTrigger, useSidebar } from "@/components/ui/sidebar";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
@@ -19,12 +19,15 @@ import { cn } from "@/lib/utils";
 type Item = { href: string; label: string; icon: LucideIcon; badge?: number };
 
 /** One line per module. Creating things happens on each module's own page ("New deal" on Deals, and so on). */
-function navFor(role: string, pendingApprovals: number): { main: Item[]; admin: Item[] } {
+function navFor(role: string, pendingApprovals: number, needsYou: number): { main: Item[]; admin: Item[] } {
+  // What is waiting on the person is its own module, with the count, for every role
+  const needs: Item = { href: "/needs-you", label: "Needs you", icon: ListTodo, badge: needsYou };
   if (role === "PRESALES" || role === "PURCHASE") {
-    return { main: [{ href: "/my-work", label: "My work", icon: ListChecks }, { href: "/deals", label: "Deals", icon: Briefcase }, { href: "/accounts", label: "Accounts", icon: Building2 }], admin: [] };
+    return { main: [needs, { href: "/deals", label: "Deals", icon: Briefcase }, { href: "/accounts", label: "Accounts", icon: Building2 }], admin: [] };
   }
   const main: Item[] = [
     { href: "/home", label: "Home", icon: Home },
+    needs,
     { href: "/deals", label: "Deals", icon: Briefcase },
     { href: "/accounts", label: "Accounts", icon: Building2 },
     { href: "/contacts", label: "Contacts", icon: Contact },
@@ -165,9 +168,9 @@ export function AppShell({ children, sidebarOpen, pendingApprovals = 0, needsYou
   const pathname = usePathname();
   const router = useRouter();
   const { resolvedTheme, setTheme } = useTheme();
-  const nav = useMemo(() => navFor(actor.role, pendingApprovals), [actor.role, pendingApprovals]);
+  const nav = useMemo(() => navFor(actor.role, pendingApprovals, needsYou.count), [actor.role, pendingApprovals, needsYou.count]);
   const support = actor.role === "PRESALES" || actor.role === "PURCHASE";
-  const home = support ? "/my-work" : "/home";
+  const home = support ? "/needs-you" : "/home";
 
   // A temporary password must be replaced before anything else
   useEffect(() => {
@@ -227,7 +230,7 @@ export function AppShell({ children, sidebarOpen, pendingApprovals = 0, needsYou
               <Link href="/deals/new"><Plus /> New deal</Link>
             </Button>
           )}
-          <NeedsYouMenu needsYou={needsYou} allHref={support ? "/my-work" : "/home?tab=attention"} />
+          <NeedsYouMenu needsYou={needsYou} allHref="/needs-you" />
           {!support && (
             <Button asChild variant="ghost" size="icon-lg" aria-label={`Approvals waiting on you: ${pendingApprovals}`} className="relative rounded-xl">
               <Link href="/approvals">

@@ -7,8 +7,8 @@ export const USERS = {
   regionalHead: { email: "anita.deshmukh@progression.com", name: "Anita Deshmukh", home: "/home" },
   rep: { email: "rakesh.pawar@progression.com", name: "Rakesh Pawar", home: "/home" },
   rep2: { email: "naresh.kumar@progression.com", name: "Naresh Kumar", home: "/home" },
-  presales: { email: "rakesh.yadav@progression.com", name: "Rakesh Yadav", home: "/my-work" },
-  purchase: { email: "meera.iyer@progression.com", name: "Meera Iyer", home: "/my-work" },
+  presales: { email: "rakesh.yadav@progression.com", name: "Rakesh Yadav", home: "/needs-you" },
+  purchase: { email: "meera.iyer@progression.com", name: "Meera Iyer", home: "/needs-you" },
 } as const;
 export type UserKey = keyof typeof USERS;
 

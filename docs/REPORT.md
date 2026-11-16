@@ -85,6 +85,18 @@ Every import is reviewed row by row with what to check, and nothing is saved unt
 checks role, file count and kind before anything reaches the assistant, and the matching rules are pure and
 unit-tested.
 
+**Roles decide the Lines tab; Home is numbers and charts; Needs you is a page, sixth round**: the Lines tab used to
+pick its workspace from what happened to be editable, so a presales engineer whose lines were frozen by an open
+pricing request was handed purchase's cost grid and "Import vendor quotes". One pure rule (`linesWorkspace`) now
+decides by role and assignment: presales always gets the BOQ grid (frozen, own-IP costs only, while purchase prices)
+and never a cost grid, "Enter costs", vendor import or "Complete pricing"; the buyer gets the cost grid alone. Home
+opens with six linked numbers and the charts, keeps the stage table and the accounts strip as stats, and ends with
+at most two six-row lists; every tile, bar, slice, heat cell and figure opens the filtered list behind it, which the
+deals, accounts and leads lists now understand (past close date, next step, days in stage, opened / won / moved on a
+day, added since) and show as a select or a removable chip. What needs the signed-in person moved to its own
+**Needs you** page, reached from the sidebar and the top bar with the same count for every role; managers also see
+what waits on their team; presales and purchase land there with their queue.
+
 ## 2. Decisions and assumptions
 
 Taken with the owner during the build:
@@ -141,10 +153,10 @@ Everything below was run by `scripts/test-all.sh` from an empty database: recrea
 |---|---|
 | Recreate test database, `prisma migrate deploy`, seed | pass |
 | Lint, typecheck | pass |
-| Unit tests (stages, workflow checklist and request rules, lines, approvals, quotation, AI prompts and document extraction, scope and permissions, review flags and alert config, formatting, design tokens) | pass, 70 tests |
+| Unit tests (stages, workflow checklist and request rules, lines, approvals, quotation, AI prompts and document extraction, scope and permissions, review flags and alert config, the Lines workspace by role, formatting, design tokens) | pass, 71 tests |
 | Production build (`next build`) | pass |
-| API tests (every route group: happy path, validation, 401, 403, out-of-scope 404, 409, shaped responses, CSV; the flow rules: document before hand-over, lines before pricing, frozen lines, costs before proposal, approval before won, nothing on hold; Submit BOQ hands to purchase; Needs you per role; owner back, reopen and delete; settings admin-only with secrets never returned; alerts switching review flags; quotes 409 until final and a real PDF download; email off, refused and recorded, manual advance; document import checked for role, files and kind before the assistant) | pass, 53 tests |
-| Browser tests, every core flow per role | pass, 35 tests |
+| API tests (every route group: happy path, validation, 401, 403, out-of-scope 404, 409, shaped responses, CSV; the flow rules: document before hand-over, lines before pricing, frozen lines, costs before proposal, approval before won, nothing on hold; Submit BOQ hands to purchase; Needs you per role; owner back, reopen and delete; settings admin-only with secrets never returned; alerts switching review flags; quotes 409 until final and a real PDF download; email off, refused and recorded, manual advance; document import checked for role, files and kind before the assistant; presales frozen by an open pricing request keeps the BOQ and never a third-party cost or vendor import; Needs you team rows for managers; the list filters Home's numbers open) | pass, 53 tests |
+| Browser tests, every core flow per role (including Home → filtered list, Needs you from the sidebar and the top bar, presales never offered purchase's grid) | pass, 36 tests |
 | Screenshots of every main screen per role | pass, 7 runs, 41 images |
 
 Browser flows, by requirement:

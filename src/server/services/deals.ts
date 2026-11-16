@@ -11,10 +11,10 @@ import { paged, type Pagination } from "../http";
 import { toDate } from "@/contracts/common";
 import type { CreateDealInput, DealListQuery, LineInput, LinesPatchInput, PatchDealInput } from "@/contracts/deals";
 import { defaultNeedsPresales, deriveLine, lineFieldWhitelist, lineValidationErrors, rollupDeal, type LineField } from "@/domain/lines";
-import { allowedMoves, isOpen, STAGE_META, type ApprovalState, type DealFacts, type Stage } from "@/domain/stages";
+import { AGE_BUCKETS, OPEN_STAGES, allowedMoves, isOpen, STAGE_META, type ApprovalState, type DealFacts, type Stage } from "@/domain/stages";
 import { canUploadDocument, nextActions, requestBlockers, type People, type Viewer } from "@/domain/workflow";
 import { approvalState as computeApprovalState, matchRules, priceFingerprint } from "@/domain/approvals";
-import { dateOnly, istDate, parsePeriodKey } from "@/domain/fiscal";
+import { dateOnly, istDate, istDayRange, parsePeriodKey } from "@/domain/fiscal";
 import { orderBy } from "./accounts";
 
 export const OPEN_REQUEST_PRESALES = ["REQUESTED", "IN_PROGRESS"] as const;
@@ -140,15 +140,28 @@ export async function dealListWhere(actor: Actor, f: DealListQuery): Promise<Pri
   const stages = f.stage ? (Array.isArray(f.stage) ? f.stage : [f.stage]) : undefined;
   const period = parsePeriodKey(f.period);
   const lineFilter: Prisma.DealLineWhereInput = { businessUnitId: f.bu, subBusinessUnitId: f.sub_bu, oemId: f.oem };
+  const today = todayDate();
+  const now = Date.now();
+  // Home's attention views are the working pipeline: open and not on hold (the same set the tiles count)
+  const attention = f.past_close || f.next_step || f.age;
+  const age = f.age ? AGE_BUCKETS.find((b) => b.key === f.age) : undefined;
+  const createdOn = f.created_on ? istDayRange(f.created_on) : null;
+  const wonOn = f.won_on ? istDayRange(f.won_on) : null;
+  const movedOn = f.moved_on ? istDayRange(f.moved_on, f.hour) : null;
   return {
     AND: [
       await dealWhere(actor, { includeDeleted: f.includeDeleted }),
       {
-        stage: stages ? { in: stages } : f.open ? { in: ["QUALIFIED", "BOQ", "PROPOSAL_SUBMITTED", "NEGOTIATION", "HOLD"] } : undefined,
+        stage: stages ? { in: stages } : attention ? { in: OPEN_STAGES } : f.open ? { in: ["QUALIFIED", "BOQ", "PROPOSAL_SUBMITTED", "NEGOTIATION", "HOLD"] } : wonOn ? "CLOSED_WON" : undefined,
         ownerId: f.owner,
         forecastCategory: f.forecast,
         accountId: f.account_id,
-        expectedCloseDate: period ? { gte: period.from, lte: period.to } : undefined,
+        expectedCloseDate: f.past_close ? { lt: today } : period ? { gte: period.from, lte: period.to } : undefined,
+        ...(f.next_step === "missing" ? { AND: [{ OR: [{ nextStep: null }, { nextStep: "" }, { nextStepDate: { lt: today } }] }] } : f.next_step === "overdue" ? { nextStepDate: { lt: today } } : {}),
+        ...(age ? { stageEnteredAt: { lte: new Date(now - age.min * 86_400_000), ...(Number.isFinite(age.max) ? { gt: new Date(now - (age.max + 1) * 86_400_000) } : {}) } } : {}),
+        ...(createdOn ? { createdAt: { gte: createdOn.from, lt: createdOn.to } } : {}),
+        ...(wonOn ? { closedAt: { gte: wonOn.from, lt: wonOn.to } } : {}),
+        ...(movedOn ? { stageHistory: { some: { changedAt: { gte: movedOn.from, lt: movedOn.to }, fromStage: { not: null } } } } : {}),
         ...(f.bu || f.sub_bu || f.oem ? { lines: { some: lineFilter } } : {}),
         ...(f.q ? { OR: [{ name: { contains: f.q, mode: "insensitive" } }, { code: { contains: f.q, mode: "insensitive" } }, { account: { name: { contains: f.q, mode: "insensitive" } } }] } : {}),
       },
@@ -266,6 +279,8 @@ export async function dealView(actor: Actor, deal: DealDetailRecord) {
     canEdit: ctx.canEdit && isOpen(deal.stage) && !deal.deletedAt,
     canEditLines: whitelist(false).length > 0 || whitelist(true).length > 0,
     lineEditable: { thirdParty: whitelist(false), ownIp: whitelist(true) },
+    /** Who the actor is to this deal; the page picks the Lines workspace from it, never from the whitelist */
+    viewer: { role: ctx.role, canEdit: ctx.canEdit, isManager: ctx.isManager, isAssignedPresales: ctx.isAssignedPresales, isAssignedPurchase: ctx.isAssignedPurchase, isApprover: ctx.isApprover },
     canUpload: canUploadDocument(ctx, deal.stage, !!deal.deletedAt),
     requestAbility: { presales: ability("presales"), pricing: ability("pricing") },
     next: nextActions(facts, ctx, peopleFor(deal)),

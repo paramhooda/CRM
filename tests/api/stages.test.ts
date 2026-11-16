@@ -5,7 +5,7 @@ type Move = { action: string; enabled: boolean; reason?: string; toStage: string
 type Line = { id: string; lineNo: number; unitSalesPrice: string | null; unitPurchaseCost: string | null; editable: string[]; oem: { isOwnIp: boolean } };
 type Next = { headline: string; waitingOn?: { party: string; name: string | null; due: string | null }; steps: { key: string; action?: string; done: boolean; current: boolean; mine: boolean }[] };
 type Ability = { enabled: boolean; reason: string | null };
-type Deal = { id: string; version: number; stage: string; needsPresales: boolean; moves: Move[]; lines: Line[]; presalesOwnerId: string | null; presalesRequests: Req[]; pricingRequests: Req[]; heldFromStage: string | null; holdReason: string | null; lossReason: { name: string } | null; expectedGmPct: string | null; approvalState: string; next: Next; requestAbility: { presales: Ability; pricing: Ability }; canUpload: boolean };
+type Deal = { id: string; version: number; stage: string; needsPresales: boolean; moves: Move[]; lines: Line[]; presalesOwnerId: string | null; presalesRequests: Req[]; pricingRequests: Req[]; heldFromStage: string | null; holdReason: string | null; lossReason: { name: string } | null; expectedGmPct: string | null; approvalState: string; next: Next; requestAbility: { presales: Ability; pricing: Ability }; canUpload: boolean; lineEditable: { thirdParty: string[]; ownIp: string[] }; viewer: { role: string; isAssignedPresales: boolean; isAssignedPurchase: boolean } };
 type Req = { id: string; status: string; assignedToId: string; dueDate: string; overdue?: boolean; deal?: { code: string } };
 type Product = { id: string; name: string; oem: { isOwnIp: boolean } };
 type Users = { rows: { id: string; email: string }[] };
@@ -94,6 +94,17 @@ describe("stage moves", () => {
     const pv3 = expectOk(await presales.get<Deal>(`/deals/${d.id}`));
     expect(pv3.lines[0]!.editable).toEqual([]);
     expectError(await presales.patch(`/deals/${d.id}/lines`, { version: pv3.version, upserts: [{ id: pv3.lines[0]!.id, quantity: 7 }] }), 403);
+    // the page picks presales' workspace from who they are, not from the whitelist: still the BOQ, never purchase's cost grid
+    expect(pv3.viewer).toMatchObject({ role: "PRESALES", isAssignedPresales: true, isAssignedPurchase: false });
+    expect(pv3.lineEditable).toEqual({ thirdParty: [], ownIp: ["cost"] });
+    expectError(await presales.patch(`/deals/${d.id}/lines`, { version: pv3.version, upserts: [{ id: pv3.lines[0]!.id, unitPurchaseCost: "1" }] }), 403); // a third-party cost is purchase's
+    const quotes = new FormData();
+    quotes.set("kind", "prices");
+    quotes.append("files", new File(["Item,Price\nHPE,1"], "quote.csv", { type: "text/csv" }));
+    expectError(await presales.post(`/deals/${d.id}/ai/extract`, undefined, { raw: quotes }), 403); // and so is reading vendor quotes
+    const pv4 = expectOk(await presales.patch<Deal>(`/deals/${d.id}/lines`, { version: pv3.version, upserts: [{ id: pv3.lines[1]!.id, unitPurchaseCost: "900" }] })); // the own-IP cost stays theirs
+    expect(pv4.lines[1]!.unitPurchaseCost).toBe("900");
+    expect(expectOk(await purchase.get<Deal>(`/deals/${d.id}`)).viewer).toMatchObject({ role: "PURCHASE", isAssignedPurchase: true });
     expectOk(await presales.patch(`/presales-requests/${req.id}`, { action: "SUBMIT", summary: "Three hosts, four laptops, NOC on 10 devices" }));
     d = expectOk(await rep.get<Deal>(`/deals/${d.id}`));
     expect(d.presalesRequests[0]!.status).toBe("SUBMITTED");
@@ -253,8 +264,10 @@ describe("stage moves", () => {
     expect(mine.rows.find((r) => r.id === d.id)).toMatchObject({ step: expect.stringMatching(/purchase cost/), due: isoDate(3) });
     const reps = expectOk(await rep.get<{ rows: { id: string }[] }>("/metrics/my-actions"));
     expect(reps.rows.find((r) => r.id === d.id)).toBeUndefined(); // waiting on purchase, not on the rep
-    const heads = expectOk(await head.get<{ team: number }>("/metrics/my-actions"));
-    expect(heads.team).toBeGreaterThanOrEqual(0);
+    const heads = expectOk(await head.get<{ team: number; teamRows: { id: string; owner: string }[] }>("/metrics/my-actions"));
+    expect(heads.team).toBe(heads.teamRows.length >= 50 ? heads.team : heads.teamRows.length); // the manager's "waiting on your team" rows carry the count
+    expect(heads.teamRows.find((r) => r.id === d.id)).toBeUndefined(); // waiting on purchase, not on a sales person
+    expect(expectOk(await rep.get<{ teamRows: unknown[] }>("/metrics/my-actions")).teamRows).toEqual([]); // a rep has no team
   });
 
   it("request lifecycle: cancel, reassign, re-request in BOQ, overdue flag, and the queues each role sees", async () => {

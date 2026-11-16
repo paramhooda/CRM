@@ -24,6 +24,8 @@ describe("leads", () => {
     const rep2 = await as("rep2");
     expectError(await rep2.get(`/leads/${l.id}`), 404);
     expect(expectOk(await rep2.get<{ rows: Lead[] }>(`/leads?q=${encodeURIComponent(l.companyName)}`)).rows).toEqual([]);
+    expect(expectOk(await rep.get<{ rows: Lead[] }>(`/leads?q=${encodeURIComponent(l.companyName)}&since=${isoDate(0)}`)).rows.length).toBe(1); // Home's "new leads" opens this
+    expect(expectOk(await rep.get<{ rows: Lead[] }>(`/leads?q=${encodeURIComponent(l.companyName)}&since=${isoDate(1)}`)).rows).toEqual([]);
     expectOk(await (await as("salesHead")).get(`/leads/${l.id}`));
     expectError(await (await as("presales")).get("/leads"), 403);
     expectError(await (await as("purchase")).post("/leads", {}), 403);

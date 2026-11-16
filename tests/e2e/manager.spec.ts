@@ -58,6 +58,21 @@ test("the manager's pipeline total and open-deal count match the records behind 
   expect(inr(sum)).toBe(tileValue);
 });
 
+test("every Home number opens the list behind it: the Past close tile's count is the filtered list's footer", async ({ page }) => {
+  await login(page, "salesHead");
+  await go(page, "/home");
+  const tile = page.locator("section[aria-label='Numbers'] a", { hasText: "Past close date" });
+  const count = Number((await tile.locator("[data-slot=stat-value]").innerText()).replace(/\D/g, ""));
+  await tile.click();
+  await expect(page).toHaveURL(/\/deals\?.*past_close=true/);
+  await expect(page.getByLabel("Overdue")).toContainText("Past close date"); // the list says what it shows
+  if (count > 0) await expect(page.getByText(/deals · ₹/)).toContainText(`${count.toLocaleString("en-IN")} deals`);
+  else await expect(page.getByText("No deals match")).toBeVisible();
+  // and the lists at the bottom of Home lead to the same place
+  await go(page, "/home");
+  await expect(page.locator("[data-slot=needs-you]")).toHaveCount(0); // what needs you is its own page now
+});
+
 test("a filtered deals export matches the filtered table", async ({ page }) => {
   await login(page, "salesHead");
   await go(page, "/deals?stage=NEGOTIATION&pageSize=200");

@@ -81,14 +81,14 @@ real state (target met, overdue).
 - Tables: `--background` header row with 12px muted labels, 1px row dividers, no zebra striping, right-aligned
   numbers in mono.
 - Tags: 24px tall, 6px radius, tinted background and matching darker text; the text always says what it is.
-- Shell: a 300px white sidebar with the wordmark and one line per module (Home, Deals, Accounts, Contacts, Leads,
-  Approvals with a red count, Pipeline review, Targets; an uppercase "Admin" caption above the admin modules; My
-  work, Deals and Accounts for presales and purchase), the active item as a white bordered card, and a "Minimise"
+- Shell: a 300px white sidebar with the wordmark and one line per module (Home, Needs you with a red count, Deals,
+  Accounts, Contacts, Leads, Approvals with a red count, Pipeline review, Targets; an uppercase "Admin" caption above
+  the admin modules; Needs you, Deals and Accounts for presales and purchase), the active item as a white bordered card, and a "Minimise"
   button at the foot. Minimised, it is a 64px icon rail with the brand mark, tooltips on hover, a red dot on
   Approvals, and an "Expand" icon; the edge of the sidebar also toggles it and the choice is kept in a cookie.
   Creating things happens on each module's page (New deal on Deals, and so on), never from the navigation. Beside it
-  a 76px top bar (search with ⌘K, New deal, the approvals badge, avatar with name); content on white cards on the
-  grey page.
+  a 76px top bar (search with ⌘K, New deal, the Needs you task icon with its count, the approvals badge, avatar with
+  name); content on white cards on the grey page.
 - Page header: `PageHero` (date or breadcrumb eyebrow, 30px title, grey description, actions; optional controls row
   with `Segmented` and selects under a divider). `SectionLabel` captions sections, with a right-hand note.
 - Tiles: `StatTile` (label, tinted icon square, 32px value coloured only for status, `Sparkline`, `DeltaPill`, note).
@@ -117,9 +117,19 @@ real state (target met, overdue).
   review table with a checkbox per row (unticked rows at 50% opacity), the assistant's note in small muted text, and
   one primary button that says how many rows it adds ("Add 4 lines to the BOQ", "Fill 3 costs").
 - Needs you: a task icon in the top bar with a red count and a 384px menu (name, step, due date; "See everything
-  that needs you"), and on Home, under the numbers, a bordered list card, one row per deal (name, code · account,
-  the step in body text, stage pill, due date in muted or `--destructive`, a primary Open), overdue rows on a 5% red
-  tint.
+  that needs you"), the same count on the sidebar item, and one page: bordered list cards, one row per deal (name,
+  code · account, the step in body text, stage pill, due date in muted or `--destructive`, a primary Open), overdue
+  rows on a 5% red tint; "Waiting on your team" for managers with the owner's name; then the "Also worth a look"
+  link cards and lists. Presales and purchase get their queue tiles and request rows here.
+- Home: numbers first (six `StatTile`s, every one a link), then the charts, then the Accounts strip (every figure a
+  link), the "Pipeline by" bars, and at the very end at most two six-row lists ("Close date passed", "Next step
+  missing or overdue") with an "All" arrow to the filtered deals list. Nothing list-shaped above the charts. A
+  "N deals need you" pill under the hero links to Needs you when the count is above zero.
+- List filters from a chart: a day, an hour or a date arrives in the URL and shows as a removable rounded chip
+  ("Opened on 2026-11-14 ×") beside the selects; the attention views (past close date, next step, days in stage)
+  are selects, so a list opened from Home says what it shows and can be widened in place.
+- BOQ grid, frozen: while purchase prices, every control is disabled except the own-IP cost column, the Add row,
+  Import and remove controls are gone, and the card's description says so.
 - Send proposal: a two-part dialog, the quotation block on `--background` (number, validity, subtotal, Download,
   Generate or New revision) above the email fields and an attachment checklist; a tinted amber note when the
   server cannot send. Admin Settings: four cards with tinted icon squares, one Save each.

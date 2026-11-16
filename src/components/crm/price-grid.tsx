@@ -24,7 +24,7 @@ const factor = (l: GridLine) => Number(l.quantity) * (l.revenueModel === "ARR" ?
  * One editable money column over the deal's lines: purchase costs (mode "cost") or sales prices (mode "price").
  * Every change goes in one PATCH, so the deal's version moves once and nobody's other fields are touched.
  */
-export function PriceGrid({ dealId, version, lines, mode, sales, onSaved }: { dealId: string; version: number; lines: GridLine[]; mode: GridMode; sales: boolean; onSaved?: (r: { saved: number; allCosted: boolean; allPriced: boolean }) => void }) {
+export function PriceGrid({ dealId, version, lines, mode, sales, vendorImport = false, onSaved }: { dealId: string; version: number; lines: GridLine[]; mode: GridMode; sales: boolean; /** Reading vendor quotations into the costs is purchase's job: only the assigned buyer (or an admin) gets it */ vendorImport?: boolean; onSaved?: (r: { saved: number; allCosted: boolean; allPriced: boolean }) => void }) {
   const router = useRouter();
   const field = mode === "cost" ? "unitPurchaseCost" : "unitSalesPrice";
   const rows = useMemo(() => lines.filter((l) => l.editable.includes(mode)), [lines, mode]);
@@ -106,7 +106,7 @@ export function PriceGrid({ dealId, version, lines, mode, sales, onSaved }: { de
           {mode === "cost" ? <>Total cost <span className="font-semibold text-foreground tabular">{inr(totals.cost)}</span></> : <>Value <span className="font-semibold text-foreground tabular">{inr(totals.value)}</span>{sales && <> · Cost <span className="font-medium text-foreground tabular">{inr(totals.cost)}</span> · GM <span className="font-semibold text-foreground tabular">{totals.value > 0 && totals.costed ? pct(((totals.value - totals.cost) / totals.value) * 100, 1) : "—"}</span></>}</>}
         </div>
         <div className="flex gap-2">
-          {mode === "cost" && ai && <Button variant="outline" onClick={() => setImporting(true)}><FileUp /> Import vendor quotes</Button>}
+          {mode === "cost" && vendorImport && ai && <Button variant="outline" onClick={() => setImporting(true)}><FileUp /> Import vendor quotes</Button>}
           <Button onClick={save} disabled={pending || changed.length === 0}>{mode === "cost" ? "Save costs" : "Save prices"}</Button>
         </div>
       </div>
@@ -115,7 +115,7 @@ export function PriceGrid({ dealId, version, lines, mode, sales, onSaved }: { de
   );
 }
 
-export function PriceGridDialog({ dealId, version, lines, mode, sales, onClose, onSaved }: { dealId: string; version: number; lines: GridLine[]; mode: GridMode; sales: boolean; onClose: () => void; onSaved?: (r: { saved: number; allCosted: boolean; allPriced: boolean }) => void }) {
+export function PriceGridDialog({ dealId, version, lines, mode, sales, vendorImport = false, onClose, onSaved }: { dealId: string; version: number; lines: GridLine[]; mode: GridMode; sales: boolean; vendorImport?: boolean; onClose: () => void; onSaved?: (r: { saved: number; allCosted: boolean; allPriced: boolean }) => void }) {
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="sm:max-w-3xl">
@@ -123,7 +123,7 @@ export function PriceGridDialog({ dealId, version, lines, mode, sales, onClose, 
           <DialogTitle>{mode === "cost" ? "Enter purchase costs" : "Set sales prices"}</DialogTitle>
           <DialogDescription>{mode === "cost" ? "The unit price you can buy each line at. One save covers every line." : "The unit price to the customer for each line; the margin updates as you type. One save covers every line."}</DialogDescription>
         </DialogHeader>
-        <PriceGrid dealId={dealId} version={version} lines={lines} mode={mode} sales={sales} onSaved={(r) => { onSaved?.(r); onClose(); }} />
+        <PriceGrid dealId={dealId} version={version} lines={lines} mode={mode} sales={sales} vendorImport={vendorImport} onSaved={(r) => { onSaved?.(r); onClose(); }} />
         <DialogFooter><Button type="button" variant="outline" onClick={onClose}>Close</Button></DialogFooter>
       </DialogContent>
     </Dialog>

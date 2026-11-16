@@ -28,6 +28,7 @@ test("login", async ({ page }) => {
 test("sales head", async ({ page }) => {
   await login(page, "salesHead");
   await shoot(page, "sales-head", "home", "/home", { full: true });
+  await shoot(page, "sales-head", "needs-you", "/needs-you", { full: true });
   await shoot(page, "sales-head", "deals", "/deals");
   await shoot(page, "sales-head", "deals-board", "/deals?view=kanban");
   const neg = await dealIn(page, "NEGOTIATION");
@@ -57,6 +58,7 @@ test("sales head", async ({ page }) => {
 test("sales person", async ({ page }) => {
   await login(page, "rep");
   await shoot(page, "sales", "home", "/home", { full: true });
+  await shoot(page, "sales", "needs-you", "/needs-you");
   await shoot(page, "sales", "deals", "/deals");
   const d = await dealIn(page, "QUALIFIED");
   if (d) await shoot(page, "sales", "deal", `/deals/${d.id}`, { full: true });
@@ -66,7 +68,7 @@ test("sales person", async ({ page }) => {
 for (const [key, role] of [["presales", "presales"], ["purchase", "purchase"]] as [UserKey, string][]) {
   test(role, async ({ page }) => {
     await login(page, key);
-    await shoot(page, role, "my-work", "/my-work");
+    await shoot(page, role, "needs-you", "/needs-you");
     await shoot(page, role, "deals", "/deals");
     const d = (await api<{ rows: Deal[] }>(page, "GET", "/deals?pageSize=1&open=true")).rows[0];
     if (d) {

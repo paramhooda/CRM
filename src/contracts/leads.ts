@@ -42,5 +42,7 @@ export const leadListQuery = z.object({
   status: z.enum(LEAD_STATUSES).optional(),
   source: uuid.optional(),
   owner: uuid.optional(),
+  /** Created on or after this day (yyyy-mm-dd) */
+  since: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   includeDeleted: boolish.optional(),
 });

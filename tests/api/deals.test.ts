@@ -117,6 +117,19 @@ describe("deals", () => {
     expect(expectOk(await rep.get<{ rows: Deal[] }>(`/deals?oem=${oem("Cisco").id}&q=${encodeURIComponent(d.name)}`)).rows).toEqual([]);
     expect(expectOk(await rep.get<{ rows: Deal[] }>(`/deals?bu=${laptop.businessUnitId}&stage=QUALIFIED&q=${encodeURIComponent(d.name)}`)).rows.length).toBe(1);
     expect(expectOk(await rep.get<{ rows: Deal[] }>(`/deals?stage[]=CLOSED_WON&stage[]=HOLD&q=${encodeURIComponent(d.name)}`)).rows).toEqual([]);
+    // Home's click-throughs: the attention views (open, not on hold) and the day filters
+    const q = `q=${encodeURIComponent(d.name)}`;
+    const ids = async (query: string) => expectOk(await rep.get<{ rows: Deal[] }>(`/deals?${query}&${q}`)).rows.map((r) => r.id);
+    expect(await ids("next_step=missing")).toEqual([d.id]); // a fresh deal has no next step
+    expect(await ids("next_step=overdue")).toEqual([]);
+    expect(await ids("past_close=true")).toEqual([]); // its close date is ahead
+    expect(await ids("age=0-7")).toEqual([d.id]); // entered Qualified just now
+    expect(await ids("age=60%2B")).toEqual([]);
+    expect(await ids(`created_on=${isoDate(0)}`)).toEqual([d.id]);
+    expect(await ids(`created_on=${isoDate(-1)}`)).toEqual([]);
+    expect(await ids(`won_on=${isoDate(0)}`)).toEqual([]); // not won
+    expect(await ids(`moved_on=${isoDate(0)}`)).toEqual([]); // never changed stage
+    expectError(await rep.get(`/deals?age=weeks&${q}`), 400);
     expectError(await rep.get("/deals?stage=NOPE"), 400);
   });
 

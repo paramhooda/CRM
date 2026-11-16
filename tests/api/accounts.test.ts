@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BASE, as, expectError, expectOk, uniq } from "./helpers";
+import { BASE, as, expectError, expectOk, isoDate, uniq } from "./helpers";
 
 type Account = { id: string; code: string; name: string; gstin: string | null; owner: { id: string; fullName: string }; deletedAt: string | null };
 type Contact = { id: string; firstName: string; lastName: string; email: string | null; isPrimary: boolean; account: { id: string } };
@@ -20,6 +20,10 @@ describe("accounts", () => {
     const bad = expectError(await rep.post("/accounts", { name: "X", gstin: "nope", pincode: "12" }), 400, "VALIDATION");
     expect(Object.keys(bad.fields ?? {}).sort()).toEqual(["gstin", "name", "pincode"]);
     const list = expectOk(await rep.get<{ rows: Account[]; total: number }>(`/accounts?q=${encodeURIComponent(name)}`));
+    // Home's Accounts numbers open these views
+    expect(expectOk(await rep.get<{ rows: Account[] }>(`/accounts?q=${encodeURIComponent(name)}&since=${isoDate(0)}`)).rows.length).toBe(1);
+    expect(expectOk(await rep.get<{ rows: Account[] }>(`/accounts?q=${encodeURIComponent(name)}&since=${isoDate(1)}`)).rows).toEqual([]);
+    expect(expectOk(await rep.get<{ rows: Account[] }>(`/accounts?q=${encodeURIComponent(name)}&open=true`)).rows).toEqual([]); // no deal yet
     expect(list.rows.map((r) => r.id)).toEqual([a.id]);
   });
 

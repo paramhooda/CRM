@@ -2,7 +2,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Plus } from "lucide-react";
+import { FileUp, IndianRupee, Plus, Tags } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { LinesTable, type LineRowData } from "@/components/crm/lines-table";
 import { LineDialog, emptyLine, lineUpsertBody, type LineDraft } from "@/components/crm/line-dialog";
@@ -12,8 +12,7 @@ import { ALL_COSTED_EVENT } from "./next-panel";
 import { ImportDialog } from "@/components/crm/import-dialog";
 import { useAiEnabled } from "@/components/crm/providers";
 import type { ExtractedLine } from "@/domain/ai-extract";
-import { FileUp } from "lucide-react";
-import { IndianRupee, Tags } from "lucide-react";
+import { linesWorkspace } from "@/domain/workflow";
 import { ConfirmDialog } from "@/components/crm/dialogs";
 import { EmptyState } from "@/components/crm/states";
 import { api } from "@/client/api";
@@ -22,13 +21,34 @@ import type { DealView } from "@/server/services/deals";
 
 type Line = DealView["lines"][number];
 
-/** Lines of a live deal. Each save is one PATCH with the deal's version, so two people can't overwrite each other. */
-export function LinesPanel({ dealId, version, lines, sales, lineEditable, totals, open }: { dealId: string; version: number; lines: Line[]; sales: boolean; lineEditable: { thirdParty: LineField[]; ownIp: LineField[] }; totals?: { value: string | null; cost: string | null; gm: string | null; arr?: string | null }; open: boolean }) {
+/**
+ * Lines of a live deal. The role decides the workspace (`linesWorkspace`): presales assigned to the deal gets the
+ * BOQ grid and never a price or purchase's cost grid; purchase assigned to the deal gets the cost grid and nothing
+ * else; sales gets the table with its dialogs and grids. Each save is one PATCH with the deal's version.
+ */
+export function LinesPanel({ dealId, version, lines, sales, viewer, frozen, lineEditable, totals, open }: { dealId: string; version: number; lines: Line[]; sales: boolean; viewer: DealView["viewer"]; /** An open pricing request: what is sold cannot change */ frozen: boolean; lineEditable: { thirdParty: LineField[]; ownIp: LineField[] }; totals?: { value: string | null; cost: string | null; gm: string | null; arr?: string | null }; open: boolean }) {
   const router = useRouter();
   const [editing, setEditing] = useState<{ line: Line | null } | null>(null);
   const [removing, setRemoving] = useState<Line | null>(null);
+  const [grid, setGrid] = useState<GridMode | null>(null);
+  const [importing, setImporting] = useState(false);
+  const ai = useAiEnabled();
+  const workspace = linesWorkspace(viewer, open);
+  const buyer = viewer.isAssignedPurchase || viewer.role === "ADMIN";
   const canAdd = open && lineEditable.thirdParty.includes("spec");
   const editableFor = (l: Line) => new Set<LineField>((l.editable ?? []) as LineField[]);
+  const canCost = buyer && open && lines.some((l) => editableFor(l).has("cost"));
+  const canPrice = open && lines.some((l) => editableFor(l).has("price"));
+
+  if (workspace === "boq") return <BoqGrid dealId={dealId} version={version} lines={lines} editable={lineEditable} frozen={frozen} />;
+  if (workspace === "costs")
+    return (
+      <section className="rounded-xl border border-border bg-card p-4" aria-label="Enter purchase costs">
+        <h2 className="mb-3 text-sm font-semibold">Enter purchase costs</h2>
+        <PriceGrid dealId={dealId} version={version} lines={lines} mode="cost" sales={false} vendorImport onSaved={(r) => { if (r.allCosted) window.dispatchEvent(new Event(ALL_COSTED_EVENT)); }} />
+      </section>
+    );
+
   const toDraft = (l: Line): LineDraft => ({
     id: l.id, productId: l.productId, productLabel: l.product?.name, description: l.description, businessUnitId: l.businessUnitId, subBusinessUnitId: l.subBusinessUnitId, oemId: l.oemId,
     quantity: l.quantity, unit: l.unit, revenueModel: l.revenueModel, termMonths: l.termMonths ? String(l.termMonths) : "", unitSalesPrice: l.unitSalesPrice ?? "", unitPurchaseCost: l.unitPurchaseCost ?? "", salesMethodId: l.salesMethodId ?? null,
@@ -39,15 +59,6 @@ export function LinesPanel({ dealId, version, lines, sales, lineEditable, totals
     toast.success(draft.id ? "Line saved" : "Line added");
     router.refresh();
   };
-  const [grid, setGrid] = useState<GridMode | null>(null);
-  const [importing, setImporting] = useState(false);
-  const ai = useAiEnabled();
-  const canCost = open && lines.some((l) => editableFor(l).has("cost"));
-  const canPrice = open && lines.some((l) => editableFor(l).has("price"));
-  // Purchase has one job here: the cost column. It gets the grid straight away instead of a dialog per line.
-  const purchaseOnly = canCost && !canAdd && !canPrice && !sales;
-  // Presales builds the BOQ: the whole bill as one editable grid, nothing about prices
-  if (!sales && canAdd) return <BoqGrid dealId={dealId} version={version} lines={lines} editable={lineEditable} />;
   const importLines = async (xs: ExtractedLine[]) => {
     const upserts = xs.filter((x) => x.businessUnitId && x.subBusinessUnitId && x.oemId).map((x) => ({ productId: x.productId, description: x.description, businessUnitId: x.businessUnitId, subBusinessUnitId: x.subBusinessUnitId, oemId: x.oemId, quantity: x.quantity, unit: x.unit, revenueModel: x.revenueModel, termMonths: x.revenueModel === "ARR" ? Number(x.termMonths) || 12 : null }));
     const skipped = xs.length - upserts.length;
@@ -58,23 +69,17 @@ export function LinesPanel({ dealId, version, lines, sales, lineEditable, totals
   };
   return (
     <div className="flex flex-col gap-3">
-      {purchaseOnly && (
-        <section className="rounded-xl border border-border bg-card p-4" aria-label="Enter purchase costs">
-          <h2 className="mb-3 text-sm font-semibold">Enter purchase costs</h2>
-          <PriceGrid dealId={dealId} version={version} lines={lines} mode="cost" sales={false} onSaved={(r) => { if (r.allCosted) window.dispatchEvent(new Event(ALL_COSTED_EVENT)); }} />
-        </section>
-      )}
-      {(canAdd || (canCost && !purchaseOnly) || canPrice) && (
+      {(canAdd || canCost || canPrice) && (
         <div className="flex flex-wrap justify-end gap-2">
-          {canCost && !purchaseOnly && <Button size="sm" variant="outline" onClick={() => setGrid("cost")}><IndianRupee /> Enter costs</Button>}
+          {canCost && <Button size="sm" variant="outline" onClick={() => setGrid("cost")}><IndianRupee /> Enter costs</Button>}
           {canPrice && <Button size="sm" variant="outline" onClick={() => setGrid("price")}><Tags /> Set prices</Button>}
           {canAdd && ai && <Button size="sm" variant="outline" onClick={() => setImporting(true)}><FileUp /> Import from document</Button>}
           {canAdd && <Button size="sm" variant="outline" onClick={() => setEditing({ line: null })}><Plus /> Add line</Button>}
         </div>
       )}
       {importing && <ImportDialog dealId={dealId} kind="boq" onImportLines={(xs) => { void importLines(xs); }} onClose={() => setImporting(false)} />}
-      {grid && <PriceGridDialog dealId={dealId} version={version} lines={lines} mode={grid} sales={sales} onClose={() => setGrid(null)} />}
-      {purchaseOnly ? null : lines.length === 0 ? (
+      {grid && <PriceGridDialog dealId={dealId} version={version} lines={lines} mode={grid} sales={sales} vendorImport={buyer} onClose={() => setGrid(null)} />}
+      {lines.length === 0 ? (
         <EmptyState title="No lines yet" description={canAdd ? "Add what is being sold: products from the catalogue or custom items." : "Nothing has been added to this deal yet."} action={canAdd ? <Button size="sm" onClick={() => setEditing({ line: null })}><Plus /> Add line</Button> : undefined} />
       ) : (
         <LinesTable rows={rows} sales={sales} totals={totals} onEdit={(r) => setEditing({ line: lines.find((l) => l.id === r.id) ?? null })} onDelete={(r) => setRemoving(lines.find((l) => l.id === r.id) ?? null)} />

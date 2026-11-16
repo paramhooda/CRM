@@ -22,7 +22,7 @@ export default async function AccountsPage({ searchParams }: { searchParams: Pro
   const actor = await requireActor();
   const q = await searchParams;
   const query = parseListQuery(accountListQuery.extend(pagination.shape), q);
-  const [result, owners] = await Promise.all([listAccounts(actor, { q: query.q, industryId: query.industry, segmentId: query.segment, ownerId: query.owner, includeDeleted: query.includeDeleted }, query), salesPeopleFor(actor)]);
+  const [result, owners] = await Promise.all([listAccounts(actor, { q: query.q, industryId: query.industry, segmentId: query.segment, ownerId: query.owner, since: query.since, open: query.open, includeDeleted: query.includeDeleted }, query), salesPeopleFor(actor)]);
   const columns: Column<AccountListRow>[] = [
     { key: "name", header: "Account", sort: "name", cell: (r) => <span>{r.name}{r.deletedAt && <span className="ml-2 text-xs text-destructive">(deleted)</span>}</span> },
     { key: "code", header: "Code", sort: "code", cell: (r) => <RecordCode>{r.code}</RecordCode>, hideBelow: "md" },

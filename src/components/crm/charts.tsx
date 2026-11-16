@@ -80,8 +80,15 @@ export type Series = { key: string; label: string; colour: string };
 export type FlowView = { key: string; label: string; series: Series[]; data: Record<string, number | string>[]; unit?: "money" | "count" };
 
 /** Two or three thin series per day with light gridlines and legend dots; a segmented control switches the view. */
-export function FlowCard({ title, description, views, link, onBarClick }: { title: ReactNode; description?: ReactNode; views: FlowView[]; link?: { href: string; label: string }; onBarClick?: (day: string) => string }) {
+/** Where a bar leads: `base` plus the query param named for the series clicked, set to the bar's day (yyyy-mm-dd). */
+export type BarHref = { base: string; params: Record<string, string> };
+
+export function FlowCard({ title, description, views, link, barHref }: { title: ReactNode; description?: ReactNode; views: FlowView[]; link?: { href: string; label: string }; barHref?: BarHref }) {
   const router = useRouter();
+  const hrefFor = (day: string, seriesKey: string) => {
+    const param = barHref?.params[seriesKey];
+    return barHref && param ? `${barHref.base}${barHref.base.includes("?") ? "&" : "?"}${param}=${day}` : null;
+  };
   const [key, setKey] = useState(views[0]?.key ?? "");
   const view = views.find((v) => v.key === key) ?? views[0]!;
   const config: ChartConfig = Object.fromEntries(view.series.map((s) => [s.key, { label: s.label, color: s.colour }]));
@@ -108,7 +115,7 @@ export function FlowCard({ title, description, views, link, onBarClick }: { titl
             <YAxis tickLine={false} axisLine={false} width={36} tick={{ fontSize: 11, fill: "var(--muted-foreground)" }} allowDecimals={false} tickFormatter={(v: number) => (view.unit === "money" ? inr(v) : String(v))} />
             <ChartTooltip cursor={{ fill: "var(--muted)" }} content={<ChartTooltipContent formatter={(v, name) => <span className="tabular">{config[String(name)]?.label}: {fmt(Number(v))}</span>} />} />
             {view.series.map((s) => (
-              <Bar key={s.key} dataKey={s.key} fill={s.colour} radius={[2, 2, 0, 0]} maxBarSize={10} onClick={(d) => onBarClick && router.push(onBarClick(String((d as unknown as { day: string }).day)))} className={onBarClick ? "cursor-pointer" : undefined} />
+              <Bar key={s.key} dataKey={s.key} fill={s.colour} radius={[2, 2, 0, 0]} maxBarSize={10} onClick={(d) => { const h = hrefFor(String((d as unknown as { day: string }).day), s.key); if (h) router.push(h); }} className={barHref ? "cursor-pointer" : undefined} />
             ))}
           </BarChart>
         </ChartContainer>
