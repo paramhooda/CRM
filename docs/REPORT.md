@@ -225,9 +225,11 @@ when an Advance landed on Closed-Won; the fields a stage move sets (hold reason,
 owner) were not audited; test dates were computed in UTC while the app counts "today" in IST.
 
 **Not verified in the build environment:** the Docker image. The sandbox this was built in does not let a container
-reach the npm registry (TLS is intercepted), so `docker build` could not complete here. The Dockerfile uses only the
-official `node:22-alpine` image and `npm ci`; the CI workflow's `docker` job builds it, and the first
-`docker compose up --build` on a normal machine is the check.
+reach the npm registry (TLS is intercepted), so `docker build` gets the base image and then fails inside `npm ci`.
+The Dockerfile uses only the official `node:22-alpine` image and `npm ci`; the CI workflow's `docker` job builds
+it on every push, and the first `docker compose -f docker-compose.yml up -d --build` on the UAT server
+(`docs/UAT.md`) is the check. The start-up path itself (migrate, seed an empty database once with reference data and
+people who must change their password, do nothing on a second start) was run here against a local Postgres.
 
 Screenshots of every main screen, per role, are in `docs/screenshots/` (light, dark and a phone-width view of the
 deals list). They were checked against `docs/DESIGN.md`: `#fafafa` page and sidebar, white cards with 1px borders and faint
