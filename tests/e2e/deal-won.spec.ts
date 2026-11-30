@@ -123,7 +123,7 @@ test("presales lands on the deal from My work (opening it starts the request), r
   // purchase's job is nowhere on presales' page
   await expect(page.getByRole("button", { name: /Import vendor quotes|Enter costs/ })).toHaveCount(0);
   await expect(page.locator("[data-slot=save-bar]")).toHaveCount(0);
-  await boq.getByLabel("Unit for row 2").fill("Lot");
+  await boq.getByLabel("Unit for row 2", { exact: true }).fill("Lot");
   // Something changed: the Save bar appears and the panel's step waits for it, so Save and Submit never compete
   const bar = page.locator("[data-slot=save-bar]");
   await expect(bar).toContainText("1 row changed");
