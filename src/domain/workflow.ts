@@ -1,6 +1,6 @@
 // What happens next on a deal, who does it, and which hand-over actions are allowed right now. Pure and
 // unit-tested; the server answers requests with the same rules and the deal page only renders the result.
-import { isClosed, isOpen, type DealFacts, type Stage } from "./stages";
+import { isClosed, isOpen, type DealFacts, type Move, type Stage } from "./stages";
 import type { Role } from "./scope";
 
 export type Party = "SALES" | "PRESALES" | "PURCHASE" | "APPROVER" | "MANAGER";
@@ -16,19 +16,15 @@ export type Viewer = {
   isApprover: boolean;
 };
 
-export type LinesWorkspace = "boq" | "costs" | "table";
-
 /**
- * What the Lines tab is for the viewer. Presales assigned to the deal builds the BOQ (and never sees a price);
- * purchase assigned to the deal enters costs (and nothing else); everyone else gets the table with whatever the
- * line whitelist allows. The role decides, not the whitelist: a presales engineer whose lines are frozen by an
- * open pricing request still has the BOQ grid, read-only, never purchase's cost grid.
+ * What the one lines grid shows the viewer besides the cells the line whitelist opens. The role decides, never
+ * what happens to be editable: presales and purchase never see a sales price or a margin, and reading vendor
+ * quotations into the costs is the assigned buyer's tool (an admin may stand in), so a presales engineer whose
+ * lines are frozen by an open pricing request is never offered it.
  */
-export function linesWorkspace(v: Pick<Viewer, "role" | "isAssignedPresales" | "isAssignedPurchase">, open: boolean): LinesWorkspace {
-  if (!open) return "table";
-  if (v.role === "PRESALES" && v.isAssignedPresales) return "boq";
-  if (v.role === "PURCHASE" && v.isAssignedPurchase) return "costs";
-  return "table";
+export function linesView(v: Pick<Viewer, "role" | "isAssignedPurchase">): { prices: boolean; vendorImport: boolean } {
+  const support = v.role === "PRESALES" || v.role === "PURCHASE";
+  return { prices: !support, vendorImport: v.isAssignedPurchase || v.role === "ADMIN" };
 }
 
 /** Names and due dates the panel needs to say who is waited on. Dates are yyyy-mm-dd. */
@@ -103,8 +99,25 @@ function isMine(v: Viewer, p: Party): boolean {
     case "PRESALES": return v.isAssignedPresales || v.role === "ADMIN";
     case "PURCHASE": return v.isAssignedPurchase || v.role === "ADMIN";
     case "APPROVER": return v.isApprover;
-    case "MANAGER": return v.isManager;
+    // Reopening is the owner's move on their own deal as much as a manager's (the moves say the same)
+    case "MANAGER": return v.canEdit || v.isManager;
   }
+}
+
+/**
+ * The deal page starts a stage move in one place. The "What's next" panel carries the moves on the path (advance,
+ * send the proposal, close as won, resume, reopen) as its one button; everything else (hold, back, lost, drop,
+ * skip BOQ, and a path move the panel is not showing in this stage) is an exception and lives in the Actions menu.
+ */
+export function menuMoves(moves: Move[], steps: Pick<Step, "action">[]): Move[] {
+  const actions = new Set(steps.map((s) => s.action));
+  return moves.filter((m) => {
+    if (m.action === "ADVANCE") return !(actions.has("ADVANCE") || actions.has("SEND_PROPOSAL") || (m.toStage === "CLOSED_WON" && actions.has("CLOSE_WON")));
+    if (m.action === "WON") return !actions.has("CLOSE_WON");
+    if (m.action === "RESUME") return !actions.has("RESUME");
+    if (m.action === "REOPEN") return !actions.has("REOPEN");
+    return true;
+  });
 }
 
 /** The pricing block shared by every stage after the lines exist: costs, then sales prices, then approval. */
@@ -157,7 +170,7 @@ function stageSteps(f: DealFacts): { steps: Draft[]; done?: string; detail?: str
         steps.push({ key: "lines", label: f.lineCount === 0 ? "Build the BOQ: add the lines" : "Refine the BOQ lines", owner: "PRESALES", action: "ADD_LINES", done: f.lineCount > 0, hint: f.presalesRequest === "REQUESTED" ? "Presales has been asked and has not opened the deal yet." : "Products, quantities, terms; costs on own-IP lines." });
         steps.push({ key: "submit-boq", label: "Submit the BOQ", owner: "PRESALES", action: "SUBMIT_BOQ", hint: f.lineCount === 0 ? "Needs at least one line." : f.uncostedThirdPartyLines > 0 ? "Hands the deal to purchase for prices, with a short summary for sales." : "Hands the deal back to sales with a short summary." });
       } else if (f.presalesRequest === "SUBMITTED") steps.push({ key: "boq", label: "BOQ submitted by presales", owner: "PRESALES", done: true });
-      else steps.push({ key: "ask-presales", label: "Ask presales for the BOQ (or Skip BOQ if none is needed)", owner: "SALES", action: "ASK_PRESALES" });
+      else steps.push({ key: "ask-presales", label: "Ask presales for the BOQ (or Skip BOQ under Actions if none is needed)", owner: "SALES", action: "ASK_PRESALES" });
       if (f.lineCount > 0 || !f.openPresalesRequest) steps.push(...priceSteps(f));
       steps.push(SEND);
       return { steps };
@@ -170,10 +183,10 @@ function stageSteps(f: DealFacts): { steps: Draft[]; done?: string; detail?: str
       // After the proposal the price block only shows up when something changed and needs fixing
       if (price.some((s) => !s.done)) steps.push(...price.filter((s) => !s.done));
       steps.push(...closeSteps(f));
-      return { steps, detail: f.stage === "PROPOSAL_SUBMITTED" ? "Move to Negotiation while terms are discussed, or straight to won with the PO. Lost and Hold are under More." : "Lost and Hold are under More." };
+      return { steps, detail: f.stage === "PROPOSAL_SUBMITTED" ? "Move to Negotiation while terms are discussed (under Actions), or straight to won with the PO. Lost and Hold are under Actions too." : "Lost and Hold are under Actions." };
     }
     case "HOLD":
-      return { steps: [{ key: "resume", label: "Resume the deal", owner: "SALES", action: "RESUME", hint: "It returns to the stage it was held from. Lost and Drop are under More." }] };
+      return { steps: [{ key: "resume", label: "Resume the deal", owner: "SALES", action: "RESUME", hint: "It returns to the stage it was held from. Lost and Drop are under Actions." }] };
     case "CLOSED_WON":
       return { steps: [], done: "Won. Nothing left to do on this deal." };
     case "CLOSED_LOST":

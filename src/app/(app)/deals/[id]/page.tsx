@@ -14,13 +14,12 @@ import { TabsContent } from "@/components/ui/tabs";
 import { DealTabs } from "./deal-tabs";
 import { NextPanel } from "./next-panel";
 import { DealBrief } from "./deal-brief";
-import { EmailCustomerButton } from "./send-proposal-dialog";
 import { emailStatus } from "@/server/services/emails";
+import { menuMoves } from "@/domain/workflow";
 import { TabBar, Tab, TabCount } from "@/components/crm/tabs";
 import { StatTile } from "@/components/crm/stat-tile";
 import { CalendarDays, IndianRupee, Layers, Percent } from "lucide-react";
 import { StagePath } from "./stage-path";
-import { StageActions } from "./stage-actions";
 import { DealMenu } from "./deal-menu";
 import { LinesPanel } from "./lines-panel";
 import { RequestCards } from "./request-cards";
@@ -91,10 +90,10 @@ export default async function DealPage({ params, searchParams }: { params: Promi
         meta={<><StagePill stage={d.stage} dot /><span className="text-sm text-muted-foreground">{d.daysInStage}d in stage</span>{sales && d.forecastCategory && <ForecastPill forecast={d.forecastCategory} dot />}{d.deletedAt && <NeutralPill className="bg-destructive/10 text-destructive">Deleted {fmtDate(d.deletedAt)}</NeutralPill>}</>}
         actions={
           <>
-            {sales && d.canEdit && (d.stage === "PROPOSAL_SUBMITTED" || d.stage === "NEGOTIATION") && <EmailCustomerButton dealId={d.id} version={d.version} dealName={d.name} quotes={d.quotes} documents={d.documents.map((x) => ({ id: x.id, fileName: x.fileName, kind: { name: x.kind.name } }))} contactEmail={d.primaryContact?.email ?? null} mailEnabled={mail.enabled} />}
             {sales && <DealBrief dealId={d.id} />}
-            {sales && <StageActions dealId={d.id} version={d.version} moves={d.moves} presalesPeople={presalesPeople} hasPoDocument={d.facts.hasPoDocument} />}
-            <DealMenu deal={{ id: d.id, name: d.name, version: d.version, ownerId: d.owner.id, presalesOwnerId: d.presalesOwner?.id ?? null, deleted: !!d.deletedAt, canEdit: d.canEdit, stage: d.stage }} owners={owners} presalesPeople={presalesPeople} />
+            {/* The path's moves are the panel's one button; the exceptions go under Actions */}
+            <DealMenu deal={{ id: d.id, name: d.name, version: d.version, ownerId: d.owner.id, presalesOwnerId: d.presalesOwner?.id ?? null, deleted: !!d.deletedAt, canEdit: d.canEdit, stage: d.stage, hasPoDocument: d.facts.hasPoDocument }} owners={owners} presalesPeople={presalesPeople} moves={menuMoves(d.moves, d.next.steps)}
+              email={sales && d.canEdit && (d.stage === "PROPOSAL_SUBMITTED" || d.stage === "NEGOTIATION") ? { quotes: d.quotes, documents: d.documents.map((x) => ({ id: x.id, fileName: x.fileName, kind: { name: x.kind.name } })), contactEmail: d.primaryContact?.email ?? null, mailEnabled: mail.enabled } : null} />
           </>
         }
       />
@@ -105,7 +104,7 @@ export default async function DealPage({ params, searchParams }: { params: Promi
       </section>
       <StagePath stage={d.stage} needsPresales={d.needsPresales} heldFromStage={d.heldFromStage} lastOpenStage={d.lastOpenStage} />
       <div className="mt-4">
-        <NextPanel deal={{ id: d.id, version: d.version, stage: d.stage, moves: d.moves, facts: d.facts, requestAbility: d.requestAbility, presalesRequests: d.presalesRequests, pricingRequests: d.pricingRequests, account: d.account, primaryContactId: d.primaryContactId, nextStep: d.nextStep, nextStepDate: d.nextStepDate, canEdit: d.canEdit, lines: d.lines, lineEditable: d.lineEditable, viewer: d.viewer, name: d.name, primaryContact: d.primaryContact, quotes: d.quotes, documents: d.documents }} next={d.next} presalesPeople={presalesPeople} purchasePeople={purchasePeople} sales={sales} mailEnabled={mail.enabled} />
+        <NextPanel deal={{ id: d.id, version: d.version, stage: d.stage, moves: d.moves, facts: d.facts, requestAbility: d.requestAbility, presalesRequests: d.presalesRequests, pricingRequests: d.pricingRequests, account: d.account, primaryContactId: d.primaryContactId, nextStep: d.nextStep, nextStepDate: d.nextStepDate, canEdit: d.canEdit, name: d.name, primaryContact: d.primaryContact, quotes: d.quotes, documents: d.documents }} next={d.next} presalesPeople={presalesPeople} purchasePeople={purchasePeople} sales={sales} mailEnabled={mail.enabled} />
       </div>
 
       <DealTabs tab={["lines", "documents", "history"].includes(tab ?? "") ? tab! : d.canEditLines && !sales ? "lines" : "overview"}>
@@ -129,7 +128,7 @@ export default async function DealPage({ params, searchParams }: { params: Promi
             {d.description && <div className="rounded-xl border border-border bg-card p-4 text-sm"><div className="mb-1 text-xs text-muted-foreground">Description</div><p className="whitespace-pre-line">{d.description}</p></div>}
           </div>
           <div className="flex flex-col gap-4">
-            {sales && (!closed || d.approvalState === "APPROVED" || d.approvalState === "PENDING") && <ApprovalCard dealId={d.id} stage={d.stage} state={d.approvalState} reasons={d.approvalReasons} rules={d.approvalRules} approvals={approvals} canEdit={d.canEdit} />}
+            {sales && (!closed || d.approvalState === "APPROVED" || d.approvalState === "PENDING") && <ApprovalCard state={d.approvalState} reasons={d.approvalReasons} rules={d.approvalRules} approvals={approvals} />}
             {sales && d.emails.length > 0 && (
               <section className="rounded-xl border border-border bg-card p-4" aria-label="Emails">
                 <h2 className="mb-2 text-sm font-semibold">Emails</h2>
@@ -143,12 +142,12 @@ export default async function DealPage({ params, searchParams }: { params: Promi
                 </ul>
               </section>
             )}
-            <RequestCards dealId={d.id} canEdit={d.canEdit} presales={d.presalesRequests} pricing={d.pricingRequests} presalesPeople={presalesPeople} purchasePeople={purchasePeople} ability={d.requestAbility} facts={d.facts} />
+            <RequestCards canEdit={d.canEdit} presales={d.presalesRequests} pricing={d.pricingRequests} presalesPeople={presalesPeople} purchasePeople={purchasePeople} ability={d.requestAbility} />
           </div>
         </TabsContent>
 
         <TabsContent value="lines" className="mt-4">
-          <LinesPanel dealId={d.id} version={d.version} lines={d.lines} sales={sales} viewer={d.viewer} frozen={d.facts.openPricingRequest} lineEditable={d.lineEditable} totals={sales ? { value: d.dealValue, cost: d.totalCost, gm: d.expectedGmPct, arr: d.annualRecurringValue } : undefined} open={!closed} />
+          <LinesPanel dealId={d.id} version={d.version} lines={d.lines} viewer={d.viewer} frozen={d.facts.openPricingRequest} lineEditable={d.lineEditable} open={!closed} pricingRequests={d.pricingRequests} facts={d.facts} purchasePeople={purchasePeople} />
         </TabsContent>
 
         <TabsContent value="documents" className="mt-4">

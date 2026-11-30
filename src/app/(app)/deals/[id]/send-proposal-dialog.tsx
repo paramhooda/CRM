@@ -26,7 +26,8 @@ const splitAddresses = (s: string) => s.split(/[,;\s]+/).map((x) => x.trim()).fi
 /**
  * The proposal goes out from here: the quotation (generated on the spot, or the latest revision) and an email to the
  * customer with it and any other deal document attached. In "proposal" mode sending also moves the deal to Proposal
- * Submitted; "Mark as sent outside the CRM" is the manual move for quotes emailed from elsewhere.
+ * Submitted; "Mark as sent outside the CRM" is the secondary, manual move for quotes emailed from elsewhere. In
+ * "email" mode (Actions → Email customer, once the proposal is out) the deal stays where it is.
  */
 export function SendProposalDialog({ dealId, version, dealName, mode, quotes, documents, contactEmail, mailEnabled, canAdvance, advanceReason, onClose }: { dealId: string; version: number; dealName: string; mode: Mode; quotes: QuoteRow[]; documents: DocRow[]; contactEmail: string | null; mailEnabled: boolean; canAdvance: boolean; advanceReason: string | null; onClose: () => void }) {
   const router = useRouter();
@@ -149,16 +150,5 @@ export function SendProposalDialog({ dealId, version, dealName, mode, quotes, do
         <ConfirmDialog open={confirmOutside} onOpenChange={setConfirmOutside} title="Mark the proposal as sent?" description="Use this when the quote went to the customer from your own mailbox. The deal moves to Proposal Submitted now." confirmLabel="Mark as sent" onConfirm={markSent} />
       </DialogContent>
     </Dialog>
-  );
-}
-
-/** The hero's button once the proposal is out: email the customer again or send a revised quote, without a stage move. */
-export function EmailCustomerButton(props: Omit<Parameters<typeof SendProposalDialog>[0], "mode" | "onClose" | "canAdvance" | "advanceReason">) {
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      <Button size="sm" variant="outline" onClick={() => setOpen(true)}><Send /> Email customer</Button>
-      {open && <SendProposalDialog {...props} mode="email" canAdvance={false} advanceReason={null} onClose={() => setOpen(false)} />}
-    </>
   );
 }

@@ -84,8 +84,25 @@ Also:
   first with the one button that does it, the reason when it cannot be done yet, and who is being waited on with
   the due date. Presales and purchase see their own steps and one line for everything sales does, never a price.
   The checklist is computed on the server from the same rules that gate the moves; the screen never decides.
-  Costs and sales prices are entered in one grid (one column, one save for every line); presales and purchase land on
-  the lines when the work is theirs, and completing pricing is offered the moment every line is costed.
+- **Same outcome, one way.** "User should only be permitted to behave as per system design": every outcome on a
+  deal is reached from exactly one place, the way Salesforce, HubSpot and Zoho lay a record out.
+  1. *Path and one button.* The stage path with the "What's next" panel under it is the only place a stage move or
+     a hand-over starts (advance, send the proposal, close as won, resume, reopen; ask presales or purchase; submit
+     the BOQ; complete pricing; ask for approval). The header carries no stage button.
+  2. *An Actions menu for everything else.* Edit details, reassign, email the customer (once the proposal is out),
+     and the moves that are exceptions to the path (put on hold, move back, close as lost, drop, skip BOQ, and
+     a side step the panel is not showing, such as Negotiation from Proposal Submitted), then delete or restore.
+     The reason shows on a greyed item. The deal owner has every move on their own deal; reopening a closed deal is
+     theirs as much as a manager's.
+  3. *Lines edited in place, saved with a bar.* One grid for every role (below); a Save / Cancel bar appears only
+     once something changed, one Save sends everything, Cancel reverts. While the bar is showing, the panel's
+     button waits ("Save your changes on the Lines tab first"), so saving and submitting never compete. No line
+     dialog, no second grid, nothing saves on its own.
+  4. *Related cards show, they do not act.* On Overview the request and approval cards carry status, who, by when
+     and what for; the rare reassign or cancel sits in the card's own small menu, and the approver's Approve /
+     Reject stays on the approval card. Documents keep their own upload, download and delete.
+  5. *Guide, never ambush.* When a save completes a step, the confirmation names the one next step as its action
+     ("Costs saved: every line has one · Complete pricing"); no dialog opens by itself.
 - **Needs you.** The top bar carries a task icon with the count of deals whose current step is the signed-in
   person's and a quick list of the first few (as HubSpot, Salesforce and Zoho keep tasks and notifications); the
   full list, with the step, the due date and an Open button, is the "Needs attention" section of Home (after the
@@ -101,9 +118,9 @@ hand a deal to presales from Qualified), or raised by hand in BOQ when none is o
 or submitted BOQ). Either way the customer's requirement must be on file, as a document presales can see. It names
 the engineer, a due date and the scope. Opening the deal starts it; presales edits the lines and submits it with a short
 summary, naming the buyer when third-party lines still need a cost (the pricing request is raised in the same step).
-Presales lands on the **BOQ grid**: every line a row (catalogue product or custom description, BU, Sub BU, OEM,
-quantity, unit, model, term, own-IP cost), rows added by hand or read out of a document, one Save for the whole bill,
-and never a price;
+Presales lands on the **lines grid** as the bill of quantities: every line a row (catalogue product or custom
+description, BU, Sub BU, OEM, quantity, unit, model, term, own-IP cost), rows added by hand or read out of a document,
+edited in place with one Save for the whole bill, and never a price;
 while it is open the lines belong to presales (the assignee of the open request) and sales cannot change them or ask
 purchase. The deal's *presales owner* is the engineer on the latest request. Whether a deal needs presales is
 suggested from the Sub BUs on its lines (each Sub BU has a *needs presales* flag an admin maintains) and can be
@@ -111,15 +128,17 @@ changed by sales. "When I select no pre-sales required, it must not ask me to se
 
 **Pricing request** (sales or presales → purchase). Raised on an open deal with a buyer, due date and notes, in any
 open stage (a re-quote in Negotiation is real), once the deal has at least one line with a third-party OEM. Purchase
-opens it and lands on one cost grid (nothing else on the tab), enters the unit purchase cost on every line that is
-not own IP, by hand or read out of the vendors' quotations, and completes it the moment the last cost is in; while it is open
-nobody but an admin changes what is sold (sales may still set prices, presales still costs own-IP lines). Own-IP
-lines take the product's standard cost by default; presales may enter their cost. **Who sees what on the Lines
-tab is decided by the role, never by what happens to be editable**: the assigned presales engineer always gets the
-BOQ grid (frozen, own-IP costs only, while purchase is pricing) and never purchase's cost grid, "Enter costs" or
-"Import vendor quotes"; the assigned buyer gets the cost grid alone; sales gets the table. Presales sees purchase's
-costs read-only. "Sales will add pricing per
-product after getting prices from Purchase."
+opens it and lands on the lines with only the cost cells open, enters the unit purchase cost on every line that is
+not own IP, by hand or read out of the vendors' quotations, saves, and completes it from the one next step the
+confirmation offers; while it is open nobody but an admin changes what is sold (sales may still set prices, presales
+still costs own-IP lines). Own-IP lines take the product's standard cost by default; presales may enter their cost.
+**One lines grid for every role; what a cell is depends on the server's whitelist, what the grid shows on the role,
+never on what happens to be editable**: a cell is an input when the viewer may change that group of fields on that
+line and plain text otherwise, so the assigned presales engineer sees the BOQ frozen (text cells, own-IP costs still
+open) while purchase is pricing and is never offered "Import vendor quotes" (the assigned buyer's tool, an admin may
+stand in); presales and purchase never see a price, a value or a margin; sales sees cost read-only, price, value and
+GM with the totals, and the catalogue list price pre-fills a new line's price. Presales sees purchase's costs
+read-only. "Sales will add pricing per product after getting prices from Purchase."
 
 Only one presales request and one pricing request can be open on a deal at a time. Either can be cancelled or
 reassigned by the person who raised it or a manager. Presales and purchase see their open requests, overdue first,
@@ -307,10 +326,10 @@ against spreadsheet formula injection). **[inferred]** Native .xlsx is not produ
 - **Assistant (optional):** with an OpenAI key under Settings (or `OPENAI_API_KEY` in `.env`), the hand-over dialog,
   Submit BOQ and the proposal email offer "Draft with AI" (written from the deal's lines and documents, never
   prices), sales roles get a one-click plain-English deal brief for a pipeline call, and documents are read into the
-  deal: "Import from document" on the BOQ grid turns a solution document, BOQ sheet, quote or email (PDF, Excel,
+  deal: "Import from document" on the lines grid turns a solution document, BOQ sheet, quote or email (PDF, Excel,
   CSV, .eml or a screenshot) into proposed lines matched to the catalogue, BU, Sub BU and OEM; "Import vendor
-  quotes" on the cost grid reads one or more vendor quotations into unit costs per line (the lowest of several
-  vendors wins). Every import is shown for review with what to check, ticked rows go into the grid, and nothing is
+  quotes" (the assigned buyer's tool) reads one or more vendor quotations into unit costs per line (the lowest of
+  several vendors wins). Every import is shown for review with what to check, ticked rows go into the grid, and nothing is
   saved until the person saves the grid. Off without a key: admins
   see a "Set up the assistant" link where the Brief button would be, nobody else sees anything. When on, deal text
   is sent to OpenAI. Nothing is saved until the person submits the dialog.

@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Field, FormError } from "@/components/crm/form";
 import { useActor, useLookups } from "@/components/crm/providers";
+import { LINES_DIRTY_EVENT } from "@/components/crm/lines-grid";
 import { useForm } from "@/client/use-form";
 import { api, errorMessage } from "@/client/api";
 import { fmtDate, isoDay, relativeDays } from "@/lib/format";
@@ -17,41 +18,38 @@ import { cn } from "@/lib/utils";
 import type { Move } from "@/domain/stages";
 import type { NextActions, Step } from "@/domain/workflow";
 import type { DealView } from "@/server/services/deals";
-import { MoveDialog } from "./stage-actions";
+import { MoveDialog } from "./move-dialog";
 import { FinishRequestDialog, RaiseDialog, finishBlocker } from "./request-cards";
 import { UploadDialog } from "./documents-panel";
 import { SetContactDialog } from "./set-contact-dialog";
-import { PriceGridDialog, type GridMode } from "@/components/crm/price-grid";
-import { LineDialog, emptyLine, lineUpsertBody } from "@/components/crm/line-dialog";
-import type { LineField } from "@/domain/lines";
 import { SendProposalDialog } from "./send-proposal-dialog";
 
 type Person = { id: string; fullName: string };
-type Deal = Pick<DealView, "id" | "version" | "stage" | "name" | "moves" | "facts" | "requestAbility" | "presalesRequests" | "pricingRequests" | "account" | "primaryContact" | "primaryContactId" | "nextStep" | "nextStepDate" | "canEdit" | "lines" | "lineEditable" | "quotes" | "documents" | "viewer">;
-/** Fired by the Lines tab when every line has a cost, so the panel can open "Complete pricing" */
-export const ALL_COSTED_EVENT = "crm:all-costed";
+type Deal = Pick<DealView, "id" | "version" | "stage" | "name" | "moves" | "facts" | "requestAbility" | "presalesRequests" | "pricingRequests" | "account" | "primaryContact" | "primaryContactId" | "nextStep" | "nextStepDate" | "canEdit" | "quotes" | "documents">;
 
-type Dialog = { type: "move"; move: Move } | { type: "raise"; kind: "presales" | "pricing" } | { type: "finish"; kind: "presales" | "pricing"; requestId: string } | { type: "upload"; kindId: string | null; title: string } | { type: "contact" } | { type: "note" } | { type: "grid"; mode: GridMode } | { type: "line" } | { type: "send" };
+type Dialog = { type: "move"; move: Move } | { type: "raise"; kind: "presales" | "pricing" } | { type: "finish"; kind: "presales" | "pricing"; requestId: string } | { type: "upload"; kindId: string | null; title: string } | { type: "contact" } | { type: "note" } | { type: "send" };
+/** The one button for the current step: a dialog, a link to the tab where the work is, or an inline call. Disabled with its reason when the server says not yet. */
+type Act = { label: string; onClick?: () => void; href?: string; reason?: string | null; arrow?: boolean };
 const OPEN = ["REQUESTED", "IN_PROGRESS"];
 
 /**
  * "What's next": the stage's checklist with the viewer's own step first, one button that does it, and the reason
- * when it cannot be done yet. The rules come from the server (`deal.next`); nothing here decides anything.
+ * when it cannot be done yet. The rules come from the server (`deal.next`); nothing here decides anything. This is
+ * the only place a stage move or a hand-over starts; the exceptions (hold, lost, back…) live under Actions.
  */
 export function NextPanel({ deal, next, presalesPeople, purchasePeople, sales, mailEnabled }: { deal: Deal; next: NextActions; presalesPeople: Person[]; purchasePeople: Person[]; sales: boolean; mailEnabled: boolean }) {
   const actor = useActor();
   const router = useRouter();
   const L = useLookups();
   const [dialog, setDialog] = useState<Dialog | null>(null);
-  // Costing is the assigned buyer's job (an admin may stand in); presales only ever sets own-IP costs
-  const buyer = deal.viewer.isAssignedPurchase || actor.role === "ADMIN";
-  // The inline cost grid on the Lines tab says when the last cost is in: the panel then offers the buyer to complete pricing
-  useEffect(() => {
-    const onDone = () => { const pr = deal.pricingRequests.find((r) => OPEN.includes(r.status) && (r.assignedToId === actor.id || actor.role === "ADMIN")); if (pr) setDialog({ type: "finish", kind: "pricing", requestId: pr.id }); };
-    window.addEventListener(ALL_COSTED_EVENT, onDone);
-    return () => window.removeEventListener(ALL_COSTED_EVENT, onDone);
-  }, [deal.pricingRequests, actor.id, actor.role]);
   const [busy, setBusy] = useState(false);
+  // While the lines grid holds unsaved changes the step waits: Save and Submit never compete
+  const [dirty, setDirty] = useState(false);
+  useEffect(() => {
+    const onDirty = (e: Event) => setDirty(!!(e as CustomEvent<boolean>).detail);
+    window.addEventListener(LINES_DIRTY_EVENT, onDirty);
+    return () => window.removeEventListener(LINES_DIRTY_EVENT, onDirty);
+  }, []);
   const current = next.steps.find((s) => s.current);
   const openRequest = (owner: Step["owner"]) => (owner === "PURCHASE" ? deal.pricingRequests : deal.presalesRequests).find((r) => OPEN.includes(r.status));
   const moveFor = (step: Step): Move | undefined => {
@@ -85,48 +83,52 @@ export function NextPanel({ deal, next, presalesPeople, purchasePeople, sales, m
     api.patch(`/${mine.kind}-requests/${mine.r.id}`, { action: "START" }).then(() => router.refresh()).catch(() => undefined);
   }, [deal.presalesRequests, deal.pricingRequests, actor.id, router]);
 
-  /** The one button for the current step, when it is the viewer's. Disabled with the reason when the server says not yet. */
-  const action = (step: Step) => {
-    const lines = <Button asChild size="sm"><Link href={`/deals/${deal.id}?tab=lines`}>Open lines <ArrowRight /></Link></Button>;
-    const canAdd = deal.lineEditable.thirdParty.includes("spec");
+  const lines = `/deals/${deal.id}?tab=lines`;
+  const action = (step: Step): Act | null => {
     switch (step.action) {
-      case "SET_CONTACT": return <Button size="sm" onClick={() => setDialog({ type: "contact" })}>Set contact</Button>;
-      case "FIX_CLOSE_DATE": return <Button asChild size="sm"><Link href={`/deals/${deal.id}/edit`}>Edit details</Link></Button>;
-      case "ATTACH_DOCUMENT": return <Button size="sm" onClick={() => setDialog({ type: "upload", kindId: null, title: "Attach the customer's requirement" })}>Attach document</Button>;
-      case "ATTACH_PO": return <Button size="sm" onClick={() => setDialog({ type: "upload", kindId: poKind, title: "Attach the customer's PO" })}>Attach PO</Button>;
-      case "ADD_LINES": return canAdd && sales ? <Button size="sm" onClick={() => setDialog({ type: "line" })}>Add line</Button> : <Button asChild size="sm"><Link href={`/deals/${deal.id}?tab=lines`}>Build the BOQ <ArrowRight /></Link></Button>;
-      // Own-IP costs are set in the BOQ grid; the cost grid itself is the buyer's
-      case "ENTER_COSTS": return buyer && deal.lines.some((l) => l.editable.includes("cost")) ? <Button size="sm" onClick={() => setDialog({ type: "grid", mode: "cost" })}>Enter costs</Button> : lines;
-      case "SET_PRICES": return deal.lines.some((l) => l.editable.includes("price")) ? <Button size="sm" onClick={() => setDialog({ type: "grid", mode: "price" })}>Set prices</Button> : lines;
+      case "SET_CONTACT": return { label: "Set contact", onClick: () => setDialog({ type: "contact" }) };
+      case "FIX_CLOSE_DATE": return { label: "Edit details", href: `/deals/${deal.id}/edit` };
+      case "ATTACH_DOCUMENT": return { label: "Attach document", onClick: () => setDialog({ type: "upload", kindId: null, title: "Attach the customer's requirement" }) };
+      case "ATTACH_PO": return { label: "Attach PO", onClick: () => setDialog({ type: "upload", kindId: poKind, title: "Attach the customer's PO" }) };
+      // Lines are edited in place on the Lines tab, nowhere else
+      case "ADD_LINES": return { label: "Add the lines", href: lines, arrow: true };
+      case "ENTER_COSTS": return { label: "Enter the costs", href: lines, arrow: true };
+      case "SET_PRICES": return { label: "Set the prices", href: lines, arrow: true };
       case "ADVANCE": case "CLOSE_WON": case "RESUME": case "REOPEN": {
         const move = moveFor(step);
         if (!move) return null;
-        return <Gated reason={move.enabled ? null : move.reason ?? null}><Button size="sm" disabled={!move.enabled} onClick={() => setDialog({ type: "move", move })}>{move.label} <ArrowRight /></Button></Gated>;
+        return { label: move.label, arrow: true, reason: move.enabled ? null : move.reason ?? null, onClick: () => setDialog({ type: "move", move }) };
       }
       case "ASK_PRESALES": case "ASK_PRICING": {
         const kind = step.action === "ASK_PRESALES" ? "presales" : "pricing";
         const a = deal.requestAbility[kind];
-        return <Gated reason={a.enabled ? null : a.reason}><Button size="sm" disabled={!a.enabled} onClick={() => setDialog({ type: "raise", kind })}>{kind === "presales" ? "Ask presales" : "Ask for prices"}</Button></Gated>;
+        return { label: kind === "presales" ? "Ask presales" : "Ask for prices", reason: a.enabled ? null : a.reason, onClick: () => setDialog({ type: "raise", kind }) };
       }
       case "SUBMIT_BOQ": case "COMPLETE_PRICING": {
         const kind = step.action === "SUBMIT_BOQ" ? "presales" : "pricing";
         const r = openRequest(kind === "pricing" ? "PURCHASE" : "PRESALES");
         if (!r) return null;
-        const blocker = finishBlocker(kind, deal.facts);
-        return <Gated reason={blocker}><Button size="sm" disabled={!!blocker} onClick={() => setDialog({ type: "finish", kind, requestId: r.id })}>{kind === "presales" ? "Submit BOQ" : "Complete pricing"}</Button></Gated>;
+        return { label: kind === "presales" ? "Submit BOQ" : "Complete pricing", reason: finishBlocker(kind, deal.facts), onClick: () => setDialog({ type: "finish", kind, requestId: r.id }) };
       }
       case "SEND_PROPOSAL": {
         const move = deal.moves.find((m) => m.primary);
-        return <Gated reason={move && !move.enabled ? move.reason ?? null : null}><Button size="sm" onClick={() => setDialog({ type: "send" })}>Send proposal <ArrowRight /></Button></Gated>;
+        return { label: "Send proposal", arrow: true, reason: move && !move.enabled ? move.reason ?? null : null, onClick: () => setDialog({ type: "send" }) };
       }
-      case "ASK_APPROVAL": return <Button size="sm" disabled={busy} onClick={() => run(async () => { const r = await api.post<{ approval: { status: string } }>(`/deals/${deal.id}/approvals`); if (r.approval.status === "APPROVED") toast.success("Approved: no other approver was needed"); }, "Approval requested")}>Ask for approval</Button>;
-      case "DECIDE_APPROVAL": return <Button asChild size="sm"><a href="#approval">Go to the approval</a></Button>;
+      case "ASK_APPROVAL": return { label: "Ask for approval", onClick: () => run(async () => { const r = await api.post<{ approval: { status: string } }>(`/deals/${deal.id}/approvals`); if (r.approval.status === "APPROVED") toast.success("Approved: no other approver was needed"); }, "Approval requested") };
+      case "DECIDE_APPROVAL": return { label: "Go to the approval", href: "#approval" };
       default: return null;
     }
+  };
+  const render = (a: Act) => {
+    const reason = dirty ? "Save your changes on the Lines tab first." : a.reason ?? null;
+    const body = <>{a.label}{a.arrow && <ArrowRight />}</>;
+    if (a.href && !reason) return <Button asChild size="sm"><Link href={a.href}>{body}</Link></Button>;
+    return <Gated reason={reason}><Button size="sm" disabled={!!reason || busy} onClick={a.onClick}>{body}</Button></Gated>;
   };
 
   const waiting = next.waitingOn;
   const overdue = waiting?.due && new Date(waiting.due) < new Date(new Date().toDateString());
+  const act = current?.mine ? action(current) : null;
   return (
     <section className="rounded-2xl border border-border bg-card p-5 shadow-card" aria-label="What's next">
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -141,7 +143,7 @@ export function NextPanel({ deal, next, presalesPeople, purchasePeople, sales, m
             </p>
           )}
         </div>
-        {current?.mine && <div className="shrink-0">{action(current)}</div>}
+        {act && <div className="shrink-0">{render(act)}</div>}
       </div>
       {next.steps.length > 0 && (
         <ol className="mt-4 grid gap-1.5 sm:grid-cols-2 xl:grid-cols-3" aria-label="Steps">
@@ -170,18 +172,6 @@ export function NextPanel({ deal, next, presalesPeople, purchasePeople, sales, m
       {dialog?.type === "finish" && <FinishRequestDialog kind={dialog.kind} dealId={deal.id} requestId={dialog.requestId} facts={deal.facts} purchasePeople={purchasePeople} lastBuyerId={deal.pricingRequests[0]?.assignedToId ?? null} onClose={() => setDialog(null)} />}
       {dialog?.type === "upload" && <UploadDialog dealId={deal.id} sales={actor.role !== "PRESALES" && actor.role !== "PURCHASE"} kindId={dialog.kindId} title={dialog.title} onClose={() => setDialog(null)} />}
       {dialog?.type === "contact" && <SetContactDialog dealId={deal.id} version={deal.version} account={deal.account} current={deal.primaryContactId} onClose={() => setDialog(null)} />}
-      {dialog?.type === "grid" && (
-        <PriceGridDialog dealId={deal.id} version={deal.version} lines={deal.lines} mode={dialog.mode} sales={sales} vendorImport={buyer} onClose={() => setDialog((d) => (d?.type === "grid" ? null : d))}
-          onSaved={(r) => {
-            // Costs all in: go straight to completing the pricing request, one click less
-            const pr = deal.pricingRequests.find((x) => OPEN.includes(x.status) && x.assignedToId === actor.id);
-            if (dialog.mode === "cost" && r.allCosted && pr) setDialog({ type: "finish", kind: "pricing", requestId: pr.id });
-          }} />
-      )}
-      {dialog?.type === "line" && (
-        <LineDialog open onOpenChange={(o) => !o && setDialog(null)} initial={emptyLine()} editable={new Set<LineField>(deal.lineEditable.thirdParty)}
-          onSave={async (draft) => { await api.patch(`/deals/${deal.id}/lines`, { version: deal.version, upserts: [lineUpsertBody(draft, new Set<LineField>(deal.lineEditable.thirdParty))], deleteIds: [] }); toast.success("Line added"); router.refresh(); }} />
-      )}
       {dialog?.type === "send" && (() => { const move = deal.moves.find((m) => m.primary); return (
         <SendProposalDialog dealId={deal.id} version={deal.version} dealName={deal.name} mode="proposal" quotes={deal.quotes} documents={deal.documents.map((x) => ({ id: x.id, fileName: x.fileName, kind: { name: x.kind.name } }))} contactEmail={deal.primaryContact?.email ?? null} mailEnabled={mailEnabled} canAdvance={!!move?.enabled && move.toStage === "PROPOSAL_SUBMITTED"} advanceReason={move?.enabled ? null : move?.reason ?? null} onClose={() => setDialog(null)} />
       ); })()}

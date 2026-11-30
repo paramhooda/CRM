@@ -101,18 +101,26 @@ real state (target met, overdue).
   in muted or `--destructive` when overdue, the step list in a three-column grid (done steps struck through in
   `--muted-foreground` with a `--success` tick, the current step on `--selected`, later steps grey with the owner
   in small text) and one primary button for the current step on the right, with its reason in small muted text
-  when it is disabled. Every dialog that completes a step asks for whatever is missing inside it (a document, the
-  scope), rather than sending the person elsewhere.
-- Price grid (`components/crm/price-grid.tsx`): the lines as a table with one editable money column (36px inputs,
-  right-aligned, tabular figures), line totals and the margin recomputed as you type, one primary Save. Opened as a
-  dialog from the panel or the Lines tab; inline and alone on the Lines tab for purchase, with "Import vendor
-  quotes" beside Save when the assistant is on.
-- BOQ grid (`components/crm/boq-grid.tsx`): presales' Lines tab. One row per line, 32px controls: a product
-  combobox over an editable description, BU / Sub BU / OEM selects (locked once a catalogue product is picked),
-  quantity, unit, model, term and an own-IP cost column; "Add row", "Import from document", a trailing remove
-  icon, one primary "Save BOQ" with an unsaved-changes note. Rows with something to check carry a `--warning` note
-  under the description; invalid rows a `--destructive` note and a 5% red tint. Wider than the page: it scrolls
-  sideways inside its card rather than squeezing the controls.
+  when it is disabled. It is the only primary button on the page: the header carries Brief and an outline
+  **Actions** menu (`deals/[id]/deal-menu.tsx`, 288px: record actions, Email customer, the exception moves with
+  their reason under a greyed item, lost and drop in `--destructive`, then Delete / Restore), never a stage button.
+  Every dialog that completes a step asks for whatever is missing inside it (a document, the scope), rather than
+  sending the person elsewhere. Steps done on the Lines tab are a link into it, never a dialog.
+- Lines grid (`components/crm/lines-grid.tsx`): the Lines tab for every role, one row per line, 32px controls. A
+  cell is a control when the viewer may change it (a product combobox over the description, stacked BU / Sub BU
+  selects locked once a catalogue product is picked, OEM, quantity · unit, model · term, 28–32px-wide money inputs
+  right-aligned in tabular figures, the sales method under the price) and plain text otherwise (read-only cells are
+  body text with the secondary line in `--muted-foreground`, never a disabled control). Sales sees unit cost,
+  unit price, value · GM and a totals row; presales and purchase a line cost instead, never a price. "Add row",
+  "Import from document" and "Import vendor quotes" are outline buttons in the card header. A **Save / Cancel bar**
+  (`data-slot="save-bar"`, on `--selected`) appears under the grid only once something changed, saying how many
+  rows changed or were removed, with an outline Cancel and one primary Save. Rows with something to check carry a
+  `--warning` note under the description; invalid rows a `--destructive` note and a 5% red tint. Wider than a
+  narrow page it scrolls sideways inside its card rather than squeezing the controls. A save that completes a step
+  confirms with a toast whose one action is the next step ("Complete pricing").
+- Overview related cards (requests, approval, emails): status, people and dates; a `MoreHorizontal` icon menu on
+  the row for the rare reassign or cancel, and Approve / Reject for the approver on the current step. No primary
+  button on a card.
 - Import dialog (`components/crm/import-dialog.tsx`, 768px): a dashed drop zone listing the chosen files, then a
   review table with a checkbox per row (unticked rows at 50% opacity), the assistant's note in small muted text, and
   one primary button that says how many rows it adds ("Add 4 lines to the BOQ", "Fill 3 costs").
@@ -139,7 +147,7 @@ real state (target met, overdue).
   italics; a bold TOTAL row; below, the VARIABLE PAYOUT block (overall attainment, base, the two accelerators, a
   bold total on a green tint) beside the notes. Amounts are ₹ lakh with two decimals and Indian grouping (`lakh()`),
   percentages one decimal. The list page is one row per person with the same figures and an Open / Set up button.
-- BOQ grid, frozen: while purchase prices, every control is disabled except the own-IP cost column, the Add row,
+- Lines grid, frozen: while purchase prices, presales' cells are text except the own-IP cost inputs, the Add row,
   Import and remove controls are gone, and the card's description says so.
 - Send proposal: a two-part dialog, the quotation block on `--background` (number, validity, subtotal, Download,
   Generate or New revision) above the email fields and an attachment checklist; a tinted amber note when the

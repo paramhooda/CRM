@@ -2,13 +2,10 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
-import { ArrowRight, ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Field, FormError, OptionSelect } from "@/components/crm/form";
 import { ConfirmDialog } from "@/components/crm/dialogs";
 import { useLookups } from "@/components/crm/providers";
@@ -19,42 +16,6 @@ import type { Move } from "@/domain/stages";
 import { isoDay } from "@/lib/format";
 
 type Person = { id: string; fullName: string };
-
-/** One Advance button for the next step on the path, and a menu for everything else. Gates come from the server. */
-export function StageActions({ dealId, version, moves, presalesPeople, hasPoDocument }: { dealId: string; version: number; moves: Move[]; presalesPeople: Person[]; hasPoDocument: boolean }) {
-  const [active, setActive] = useState<Move | null>(null);
-  const primary = moves.find((m) => m.primary);
-  const rest = moves.filter((m) => !m.primary);
-  if (!moves.length) return null;
-  return (
-    <>
-      {primary && (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <span tabIndex={primary.enabled ? -1 : 0}>
-              <Button size="sm" disabled={!primary.enabled} onClick={() => setActive(primary)} aria-describedby={primary.enabled ? undefined : "advance-reason"}>{primary.label} <ArrowRight /></Button>
-            </span>
-          </TooltipTrigger>
-          {!primary.enabled && <TooltipContent id="advance-reason" className="max-w-72">{primary.reason}</TooltipContent>}
-        </Tooltip>
-      )}
-      {rest.length > 0 && (
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild><Button size="sm" variant="outline">More <ChevronDown /></Button></DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-80">
-            {rest.map((m) => (
-              <DropdownMenuItem key={m.action} disabled={!m.enabled} onClick={() => setActive(m)} className="flex-col items-start gap-0" variant={m.action === "LOST" || m.action === "DROPPED" ? "destructive" : "default"}>
-                <span>{m.label}</span>
-                {!m.enabled && m.reason && <span className="text-xs font-normal text-muted-foreground">{m.reason}</span>}
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      )}
-      {active && <MoveDialog key={active.action} dealId={dealId} version={version} move={active} presalesPeople={presalesPeople} hasPoDocument={hasPoDocument} onClose={() => setActive(null)} />}
-    </>
-  );
-}
 
 /**
  * The dialog behind every stage move. Entering BOQ asks for the presales engineer, due date and scope, and for the

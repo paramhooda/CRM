@@ -14,11 +14,10 @@ test("editing a deal's name, forecast and a line price shows old and new values 
   await expect(page).toHaveURL(new RegExp(`/deals/${deal.id}$`));
 
   await go(page, `/deals/${deal.id}?tab=lines`);
-  await page.getByRole("button", { name: "Edit line 1" }).click();
-  await page.fill("#line-unitSalesPrice", "550000");
-  await page.getByRole("button", { name: "Save line" }).click();
-  await expect(page.getByText("Line saved")).toBeVisible();
-  await expect(page.getByText("Value ₹11 L")).toBeVisible();
+  await page.getByLabel("Price for row 1").fill("550000");
+  await page.locator("[data-slot=save-bar]").getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Lines saved")).toBeVisible();
+  await expect(page.locator("[data-slot=lines-grid] tfoot")).toContainText("₹11 L");
 
   await page.getByRole("tab", { name: "History" }).click();
   const changes = page.locator("section[aria-label='Changes']");

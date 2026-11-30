@@ -111,6 +111,20 @@ person their own card's numbers and leads their team's performance. Home itself 
 note: one row of five KPIs, immediately the target graphics (attainment meter with accelerator marks, GM by line,
 team attainment bars), then the charts.
 
+**Same outcome, one way, eighth round**: the deal page offered the same outcome in several places (a stage button
+and a "More" menu in the header beside the panel's button; Save BOQ and then Submit BOQ in two places; Save costs
+and Complete pricing twice; prices settable four ways; Ask for approval twice), which confused the people it was
+meant to guide. It now follows the layout every standard CRM uses: the path with one button in the What's next
+panel is the only place a move or hand-over starts; an **Actions** menu holds edit, reassign, email the customer
+and the exception moves (a pure rule, `menuMoves`, decides which moves are the panel's and which the menu's;
+reopening is the owner's step as much as a manager's); one lines grid for every role is edited in place, with the
+cells the server's whitelist opens as controls and everything else as text, and a Save / Cancel bar that appears
+only once something changed, while the panel's button waits with "Save your changes on the Lines tab first"; the
+request and approval cards on Overview show status only, with reassign and cancel in a row menu; and when the
+buyer's save costs the last line the confirmation carries Complete pricing as its one action instead of a dialog
+opening by itself. The price grid, the BOQ grid, the line dialog on the deal page and the header's stage buttons
+are gone.
+
 ## 2. Decisions and assumptions
 
 Taken with the owner during the build:
@@ -167,7 +181,7 @@ Everything below was run by `scripts/test-all.sh` from an empty database: recrea
 |---|---|
 | Recreate test database, `prisma migrate deploy`, seed | pass |
 | Lint, typecheck | pass |
-| Unit tests (stages, workflow checklist and request rules, lines, approvals, quotation, AI prompts and document extraction, scope and permissions, review flags and alert config, the Lines workspace by role, variable pay from a target card against the owner's sheet, Zoho invoices to billings, formatting, design tokens) | pass, 80 tests |
+| Unit tests (stages, workflow checklist and request rules, which moves are the panel's and which the Actions menu's, lines, approvals, quotation, AI prompts and document extraction, scope and permissions, review flags and alert config, what the lines grid shows each role, variable pay from a target card against the owner's sheet, Zoho invoices to billings, formatting, design tokens) | pass, 82 tests |
 | Production build (`next build`) | pass |
 | API tests (every route group: happy path, validation, 401, 403, out-of-scope 404, 409, shaped responses, CSV; the flow rules: document before hand-over, lines before pricing, frozen lines, costs before proposal, approval before won, nothing on hold; Submit BOQ hands to purchase; Needs you per role; owner back, reopen and delete; settings admin-only with secrets never returned; alerts switching review flags; quotes 409 until final and a real PDF download; email off, refused and recorded, manual advance; document import checked for role, files and kind before the assistant; presales frozen by an open pricing request keeps the BOQ and never a third-party cost or vendor import; Needs you team rows for managers; the list filters Home's numbers open; target cards set by a team lead for their team only and read by the rep, the sheet's numbers back from the API; Zoho Books off until credentials are saved, secrets never returned, sync admin-only) | pass, 54 tests |
 | Browser tests, every core flow per role (including Home → filtered list, Needs you from the sidebar and the top bar, presales never offered purchase's grid, a lead sets up a target card from the sheet and the member sees it on Home) | pass, 37 tests |
@@ -181,11 +195,11 @@ Browser flows, by requirement:
 | Create an account and a contact; GSTIN validated | Sales | `tests/e2e/accounts.spec.ts` | pass |
 | Capture, work, convert and disqualify a lead | Sales | `tests/e2e/leads.spec.ts` | pass |
 | Deal with three lines (catalogue, custom own-IP, recurring) created through the screens | Sales | `tests/e2e/deal-won.spec.ts` | pass |
-| Following only the What's next panel: sales told to attach the requirement, hands over inside Advance to BOQ (scope and document required); presales told to start, costs the own-IP line, submits; sales told to ask purchase; purchase told which line to cost, Complete held back until it is; sales advances, attaches the PO from the panel, closes won; every stage dated in History; lines frozen for the wrong role at each step | Sales, Presales, Purchase | `tests/e2e/deal-won.spec.ts` | pass |
-| Hold, resume, Closed-Lost with a required reason; Dropped; reopen by a manager only | Sales, Sales Head | `tests/e2e/deal-lost.spec.ts` | pass |
+| Following only the What's next panel: no stage button in the header and hold under Actions; sales attaches the requirement from the panel, then Advance to BOQ (scope required, the document not asked for again); presales told to start, costs the own-IP line in the grid, the Save bar appears and Submit BOQ waits until saved, then submits naming the buyer; purchase told which line to cost in the same grid with only costs open, saves, and completes from the confirmation's one action; sales sets a price in place (value follows), sends the proposal, moves to Negotiation from Actions, attaches the PO and closes won from the panel; every stage dated in History; lines read-only text for the wrong role at each step | Sales, Presales, Purchase | `tests/e2e/deal-won.spec.ts` | pass |
+| Hold, resume, Closed-Lost with a required reason and Dropped from Actions; the owner reopens from the panel (Delete the only menu item left) | Sales, Sales Head | `tests/e2e/deal-lost.spec.ts` | pass |
 | Edit name, forecast and a line price; History and the audit log show old and new values; stale save refused | Sales, Admin | `tests/e2e/audit.spec.ts` | pass |
 | Another rep cannot see or change a deal through the screens or the API (404); regional head sees only their team | Sales ×2, Sales Head ×2 | `tests/e2e/access.spec.ts` | pass |
-| Presales and purchase see only assigned deals, never prices, GM or the customer PO; writes need the request header | Presales, Purchase | `tests/e2e/access.spec.ts` | pass |
+| Presales and purchase see only assigned deals, never prices, GM or the customer PO; in the one grid presales gets text cells and purchase's cost read-only, purchase the cost cells, neither an Actions menu; writes need the request header | Presales, Purchase | `tests/e2e/access.spec.ts` | pass |
 | Manager's open-pipeline tile = deals list total = export sum, row by row; filtered exports match the table | Sales Head, Sales | `tests/e2e/manager.spec.ts` | pass |
 | Pipeline review: scope, window, mark reviewed, past reviews | Sales Head | `tests/e2e/manager.spec.ts` | pass |
 | Admin adds an OEM and it appears in the line dialog; deactivating removes it | Admin, Sales | `tests/e2e/admin.spec.ts` | pass |

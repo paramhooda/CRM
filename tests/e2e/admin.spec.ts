@@ -76,7 +76,7 @@ test("an account with live deals cannot be deleted; a deleted deal leaves the to
   await expect(rep.page.getByText(/open deal|move or delete/i).first()).toBeVisible();
 
   await go(rep.page, `/deals/${deal.id}`);
-  await rep.page.getByRole("button", { name: "More actions" }).click();
+  await rep.page.getByRole("button", { name: "Actions" }).click();
   await rep.page.getByRole("menuitem", { name: "Delete deal" }).click();
   await rep.page.getByRole("button", { name: "Delete", exact: true }).click();
   await expect(rep.page.getByText("Deal deleted")).toBeVisible();
@@ -86,7 +86,7 @@ test("an account with live deals cannot be deleted; a deleted deal leaves the to
 
   const admin = await signedIn(browser, "admin");
   await go(admin.page, `/deals/${deal.id}`);
-  await admin.page.getByRole("button", { name: "More actions" }).click();
+  await admin.page.getByRole("button", { name: "Actions" }).click();
   await admin.page.getByRole("menuitem", { name: "Restore deal" }).click();
   await admin.page.getByRole("button", { name: "Restore", exact: true }).click();
   await expect(admin.page.getByText("Deal restored")).toBeVisible();
@@ -137,8 +137,10 @@ test("an admin sets the company for quotes and switches alerts on; both start of
   await expect(gm).toHaveValue("");
   await gm.fill("12");
   await page.getByRole("switch", { name: "Flag deals past their close date" }).click();
+  // The company's "Saved" may still be showing: wait for the alerts save itself before reloading
+  const saved = page.waitForResponse((r) => r.url().includes("/admin/settings/alerts") && r.request().method() === "PUT");
   await page.getByRole("button", { name: "Save alerts" }).click();
-  await expect(page.getByText("Saved").last()).toBeVisible();
+  expect((await saved).ok()).toBe(true);
   await page.reload({ waitUntil: "networkidle" });
   await expect(page.locator("#al-gm")).toHaveValue("12");
   await expect(page.getByRole("switch", { name: "Flag deals past their close date" })).toHaveAttribute("data-state", "checked");

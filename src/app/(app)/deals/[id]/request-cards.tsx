@@ -2,8 +2,9 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Plus } from "lucide-react";
+import { MoreHorizontal, UserCog, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -34,21 +35,20 @@ export function finishBlocker(kind: Kind, facts: Pick<DealFacts, "stage" | "line
   return facts.uncostedThirdPartyLines > 0 ? `Enter the purchase cost on ${facts.uncostedThirdPartyLines === 1 ? "the remaining line" : `${facts.uncostedThirdPartyLines} lines`} first.` : null;
 }
 
-export function RequestCards({ dealId, canEdit, presales, pricing, presalesPeople, purchasePeople, ability, facts }: { dealId: string; canEdit: boolean; presales: Presales[]; pricing: Pricing[]; presalesPeople: Person[]; purchasePeople: Person[]; ability: { presales: Ability; pricing: Ability }; facts: DealFacts }) {
-  const [raise, setRaise] = useState<Kind | null>(null);
+/** The deal's hand-overs on Overview: status, who, by when, what for. Raising and finishing are the panel's steps; the rare reassign or cancel sits in the card's own menu. */
+export function RequestCards({ canEdit, presales, pricing, presalesPeople, purchasePeople, ability }: { canEdit: boolean; presales: Presales[]; pricing: Pricing[]; presalesPeople: Person[]; purchasePeople: Person[]; ability: { presales: Ability; pricing: Ability } }) {
   return (
     <>
-      <RequestCard kind="presales" title="Presales (BOQ)" rows={presales} people={presalesPeople} purchasePeople={purchasePeople} lastBuyerId={pricing[0]?.assignedToId ?? null} ability={ability.presales} onRaise={() => setRaise("presales")} canEdit={canEdit} facts={facts} />
-      <RequestCard kind="pricing" title="Purchase pricing" rows={pricing} people={purchasePeople} purchasePeople={purchasePeople} lastBuyerId={null} ability={ability.pricing} onRaise={() => setRaise("pricing")} canEdit={canEdit} facts={facts} />
-      {raise && <RaiseDialog kind={raise} dealId={dealId} people={raise === "presales" ? presalesPeople : purchasePeople} needsDocument={raise === "presales" && facts.presalesDocuments === 0} onClose={() => setRaise(null)} />}
+      <RequestCard kind="presales" title="Presales (BOQ)" rows={presales} people={presalesPeople} ability={ability.presales} canEdit={canEdit} />
+      <RequestCard kind="pricing" title="Purchase pricing" rows={pricing} people={purchasePeople} ability={ability.pricing} canEdit={canEdit} />
     </>
   );
 }
 
-function RequestCard({ kind, title, rows, people, purchasePeople, lastBuyerId, ability, onRaise, canEdit, facts }: { kind: Kind; title: string; rows: (Presales | Pricing)[]; people: Person[]; purchasePeople: Person[]; lastBuyerId: string | null; ability: Ability; onRaise: () => void; canEdit: boolean; facts: DealFacts }) {
+function RequestCard({ kind, title, rows, people, ability, canEdit }: { kind: Kind; title: string; rows: (Presales | Pricing)[]; people: Person[]; ability: Ability; canEdit: boolean }) {
   const actor = useActor();
   const router = useRouter();
-  const [dialog, setDialog] = useState<{ type: "finish" | "cancel" | "reassign"; row: Presales | Pricing } | null>(null);
+  const [dialog, setDialog] = useState<{ type: "cancel" | "reassign"; row: Presales | Pricing } | null>(null);
   const current = rows.find((r) => OPEN.includes(r.status));
   const shown = current ? [current, ...rows.filter((r) => r !== current).slice(0, 2)] : rows.slice(0, 3);
   const act = async (id: string, body: Record<string, unknown>, msg: string) => {
@@ -56,27 +56,19 @@ function RequestCard({ kind, title, rows, people, purchasePeople, lastBuyerId, a
     toast.success(msg);
     router.refresh();
   };
-  const finishLabel = kind === "presales" ? "Submit BOQ" : "Complete pricing";
-  const blocker = finishBlocker(kind, facts);
-  const onHold = facts.stage === "HOLD";
   // The reason is worth showing only to someone who could otherwise ask: a sales person on their deal, or presales for pricing
   const showReason = !ability.enabled && !current && ability.reason && (canEdit || (kind === "pricing" && actor.role === "PRESALES")) && !/^Only /.test(ability.reason);
   return (
     <section className="rounded-xl border border-border bg-card p-4" aria-label={title}>
-      <div className="mb-2 flex items-center justify-between">
-        <h2 className="text-sm font-semibold">{title}</h2>
-        {ability.enabled && <Button size="xs" variant="outline" onClick={onRaise}><Plus /> {kind === "presales" ? "Ask presales" : "Ask for prices"}</Button>}
-      </div>
+      <h2 className="mb-2 text-sm font-semibold">{title}</h2>
       {shown.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{showReason ? ability.reason : kind === "presales" ? "No presales request yet. Advance to BOQ hands the deal to presales." : "No pricing request yet. Ask purchase once the lines are in."}</p>
+        <p className="text-sm text-muted-foreground">{showReason ? ability.reason : kind === "presales" ? "No presales request yet. Advance to BOQ hands the deal to presales." : "No pricing request yet. Purchase is asked from What's next once the lines are in."}</p>
       ) : (
         <ul className="flex flex-col divide-y divide-border">
           {shown.map((r) => {
             const isOpen = OPEN.includes(r.status);
             const overdue = isOpen && new Date(r.dueDate) < new Date(new Date().toDateString());
-            const mine = r.assignedToId === actor.id;
-            const mayManage = canEdit || r.requestedById === actor.id || actor.role === "ADMIN";
-            const mayWork = (mine || actor.role === "ADMIN") && !onHold;
+            const mayManage = isOpen && (canEdit || r.requestedById === actor.id || actor.role === "ADMIN");
             const text = "scope" in r ? r.scope : r.notes;
             const result = "summary" in r ? r.summary : r.completionNotes;
             return (
@@ -85,24 +77,24 @@ function RequestCard({ kind, title, rows, people, purchasePeople, lastBuyerId, a
                   <span className="font-medium">{r.assignedTo.fullName}</span>
                   <StatusPill status={overdue ? "OVERDUE" : r.status} />
                   <span className={cn("ml-auto text-xs", overdue ? "font-medium text-destructive" : "text-muted-foreground")}>Due {fmtDate(r.dueDate)}{isOpen ? ` · ${relativeDays(r.dueDate)}` : ""}</span>
+                  {mayManage && (
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild><Button variant="ghost" size="icon-xs" aria-label={`${title} request actions`}><MoreHorizontal /></Button></DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem onClick={() => setDialog({ type: "reassign", row: r })}><UserCog /> Reassign</DropdownMenuItem>
+                        <DropdownMenuItem variant="destructive" onClick={() => setDialog({ type: "cancel", row: r })}><X /> Cancel request</DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  )}
                 </div>
                 <div className="text-xs text-muted-foreground">Raised by {r.requestedBy.fullName} on {fmtDate(r.requestedAt)}{text ? ` · ${text}` : ""}</div>
                 {result && <div className="text-xs"><span className="text-muted-foreground">{kind === "presales" ? "Summary: " : "Notes: "}</span>{result}</div>}
-                {isOpen && (
-                  <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                    {mayWork && <Button size="xs" disabled={!!blocker} title={blocker ?? undefined} onClick={() => setDialog({ type: "finish", row: r })}>{finishLabel}</Button>}
-                    {mayWork && blocker && <span className="text-xs text-muted-foreground">{blocker}</span>}
-                    {mayManage && <Button size="xs" variant="outline" onClick={() => setDialog({ type: "reassign", row: r })}>Reassign</Button>}
-                    {mayManage && <Button size="xs" variant="ghost" className="text-destructive hover:text-destructive" onClick={() => setDialog({ type: "cancel", row: r })}>Cancel</Button>}
-                  </div>
-                )}
               </li>
             );
           })}
         </ul>
       )}
       {showReason && shown.length > 0 && <p className="mt-2 text-xs text-muted-foreground">{ability.reason}</p>}
-      {dialog?.type === "finish" && <FinishRequestDialog kind={kind} dealId={dialog.row.dealId} requestId={dialog.row.id} facts={facts} purchasePeople={purchasePeople} lastBuyerId={lastBuyerId} onClose={() => setDialog(null)} />}
       {dialog?.type === "cancel" && <ConfirmDialog open onOpenChange={(o) => !o && setDialog(null)} title="Cancel this request?" description="It stays in the history as cancelled." destructive confirmLabel="Cancel request" onConfirm={() => act(dialog.row.id, { action: "CANCEL" }, "Request cancelled")} />}
       {dialog?.type === "reassign" && <ReassignRequestDialog kind={kind} row={dialog.row} people={people} onClose={() => setDialog(null)} onDone={() => router.refresh()} />}
     </section>

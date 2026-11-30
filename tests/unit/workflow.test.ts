@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { DealFacts } from "@/domain/stages";
-import { canUploadDocument, linesWorkspace, nextActions, requestBlockers, type People, type Viewer } from "@/domain/workflow";
+import { allowedMoves } from "@/domain/stages";
+import { canUploadDocument, linesView, menuMoves, nextActions, requestBlockers, type People, type Viewer } from "@/domain/workflow";
 
 const facts = (p: Partial<DealFacts> = {}): DealFacts => ({
   stage: "QUALIFIED", heldFromStage: null, lastOpenStage: null, needsPresales: true, deleted: false,
@@ -17,16 +18,31 @@ const purchase = viewer({ role: "PURCHASE", canEdit: false, isAssignedPurchase: 
 const people: People = { owner: "Rakesh Pawar", presales: "Rakesh Yadav", purchase: "Meera Iyer", presalesDue: "2026-11-21", pricingDue: "2026-11-25" };
 const current = (f: DealFacts, v: Viewer) => nextActions(f, v, people).steps.find((s) => s.current);
 
-describe("lines workspace", () => {
-  it("is decided by who the viewer is, never by the whitelist: presales builds the BOQ, purchase costs, everyone else gets the table", () => {
-    expect(linesWorkspace(presales, true)).toBe("boq");
-    expect(linesWorkspace(presales, false)).toBe("table"); // closed deal
-    expect(linesWorkspace(presalesDone, true)).toBe("table"); // handed over: no open request of theirs
-    expect(linesWorkspace(purchase, true)).toBe("costs");
-    expect(linesWorkspace(viewer({ role: "PURCHASE", canEdit: false }), true)).toBe("table");
-    expect(linesWorkspace(rep, true)).toBe("table");
-    expect(linesWorkspace(head, true)).toBe("table");
-    expect(linesWorkspace(viewer({ role: "ADMIN", isManager: true }), true)).toBe("table");
+describe("the lines grid", () => {
+  it("shows prices to sales only, and vendor import to the assigned buyer (or an admin) only, whatever is editable", () => {
+    expect(linesView(presales)).toEqual({ prices: false, vendorImport: false });
+    expect(linesView(presalesDone)).toEqual({ prices: false, vendorImport: false });
+    expect(linesView(purchase)).toEqual({ prices: false, vendorImport: true });
+    expect(linesView(viewer({ role: "PURCHASE", canEdit: false }))).toEqual({ prices: false, vendorImport: false });
+    expect(linesView(rep)).toEqual({ prices: true, vendorImport: false });
+    expect(linesView(head)).toEqual({ prices: true, vendorImport: false });
+    expect(linesView(viewer({ role: "ADMIN", isManager: true }))).toEqual({ prices: true, vendorImport: true });
+  });
+});
+
+describe("one place to start a move", () => {
+  const actor = { canEdit: true, isManager: false };
+  const menu = (f: DealFacts, v: Viewer = rep) => menuMoves(allowedMoves(f, actor), nextActions(f, v, people).steps).map((m) => m.action);
+  it("the panel carries the path (advance, send, won, resume, reopen); the Actions menu the exceptions", () => {
+    expect(menu(facts({ presalesDocuments: 1 }))).toEqual(["HOLD", "LOST", "DROPPED"]); // Advance to BOQ is the panel's step
+    expect(menu(facts({ needsPresales: false, lineCount: 1 }))).toEqual(["HOLD", "LOST", "DROPPED"]); // Send proposal is the advance
+    expect(menu(facts({ stage: "BOQ", presalesRequest: "SUBMITTED", lineCount: 1 }))).toEqual(["SKIP_BOQ", "HOLD", "BACK", "LOST", "DROPPED"]);
+    expect(menu(facts({ stage: "NEGOTIATION", lineCount: 1 }))).toEqual(["HOLD", "BACK", "LOST", "DROPPED"]); // Close as won is the panel's
+    expect(menu(facts({ stage: "HOLD", heldFromStage: "QUALIFIED" }))).toEqual(["LOST", "DROPPED"]);
+    expect(menu(facts({ stage: "CLOSED_LOST", lastOpenStage: "QUALIFIED" }))).toEqual([]); // Reopen is the panel's, for the owner too
+  });
+  it("Proposal Submitted: the panel goes for the PO and won, so moving to Negotiation is the exception under Actions", () => {
+    expect(menu(facts({ stage: "PROPOSAL_SUBMITTED", lineCount: 1 }))).toEqual(["ADVANCE", "HOLD", "BACK", "LOST", "DROPPED"]);
   });
 });
 
@@ -138,8 +154,10 @@ describe("what's next", () => {
     expect(nextActions(facts({ stage: "HOLD" }), rep, people).headline).toBe("Your next step: resume the deal");
     expect(nextActions(facts({ stage: "HOLD" }), presales, people).headline).toMatch(/Waiting on sales/);
     expect(nextActions(facts({ stage: "CLOSED_WON" }), rep, people)).toMatchObject({ headline: expect.stringMatching(/^Won/), steps: [] });
-    expect(nextActions(facts({ stage: "CLOSED_LOST" }), rep, people).headline).toMatch(/Waiting on a manager: reopen/);
+    // Reopening is the owner's as much as a manager's; someone who cannot edit the deal waits on a manager
+    expect(nextActions(facts({ stage: "CLOSED_LOST" }), rep, people).headline).toBe("Your next step: reopen the deal");
     expect(nextActions(facts({ stage: "CLOSED_LOST" }), head, people).headline).toBe("Your next step: reopen the deal");
+    expect(nextActions(facts({ stage: "CLOSED_LOST" }), viewer({ canEdit: false }), people).headline).toMatch(/Waiting on a manager: reopen/);
     expect(nextActions(facts({ deleted: true }), head, people).steps).toEqual([]);
   });
 });

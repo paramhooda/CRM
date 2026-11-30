@@ -7,44 +7,32 @@ import { Button } from "@/components/ui/button";
 import { StatusPill } from "@/components/crm/pills";
 import { ReasonDialog, ConfirmDialog } from "@/components/crm/dialogs";
 import { useActor } from "@/components/crm/providers";
-import { api, errorMessage } from "@/client/api";
+import { api } from "@/client/api";
 import { fmtDate } from "@/lib/format";
-import { isOpen, type ApprovalState, type Stage } from "@/domain/stages";
+import type { ApprovalState } from "@/domain/stages";
 import { cn } from "@/lib/utils";
 
 type Step = { stepNo: number; label: string; approvers: { id: string; fullName: string }[]; decision: string | null; decidedByName: string | null; decidedAt: Date | string | null; note: string | null; autoPassed: boolean; current: boolean };
-type Approval = { id: string; status: string; requestedAt: Date | string; requestedBy: { fullName: string }; reasons: string[]; currentStep: number; steps: Step[] };
+type Approval = { id: string; status: string; requestedAt: Date | string; requestedBy: { id: string; fullName: string }; reasons: string[]; currentStep: number; steps: Step[] };
 
 const STATE_TEXT: Record<ApprovalState, { label: string; tone: string; text: string }> = {
   NONE_NEEDED: { label: "Not needed", tone: "text-muted-foreground", text: "These prices don't match any approval rule." },
-  NEEDED: { label: "Needed", tone: "text-warning", text: "Ask for approval before the proposal goes out." },
+  NEEDED: { label: "Needed", tone: "text-warning", text: "Ask for approval (under What's next) before the proposal goes out." },
   PENDING: { label: "Pending", tone: "text-warning", text: "Waiting for the approvers." },
   APPROVED: { label: "Approved", tone: "text-success", text: "The current prices are approved." },
   REJECTED: { label: "Rejected", tone: "text-destructive", text: "Change the prices and ask again." },
   STALE: { label: "Prices changed", tone: "text-warning", text: "The lines changed since the last approval; ask again." },
 };
 
-export function ApprovalCard({ dealId, stage, state, reasons, rules, approvals, canEdit }: { dealId: string; stage: string; state: ApprovalState; reasons: string[]; rules: string[]; approvals: Approval[]; canEdit: boolean }) {
+/** The approval's state and steps. Asking is the panel's step; deciding is the approver's, here on the card. */
+export function ApprovalCard({ state, reasons, rules, approvals }: { state: ApprovalState; reasons: string[]; rules: string[]; approvals: Approval[] }) {
   const actor = useActor();
   const router = useRouter();
   const [decide, setDecide] = useState<{ id: string; decision: "APPROVED" | "REJECTED" } | null>(null);
-  const [asking, setAsking] = useState(false);
   const latest = approvals[0];
   const s = STATE_TEXT[state];
-  const canAsk = canEdit && (state === "NEEDED" || state === "STALE" || state === "REJECTED") && isOpen(stage as Stage);
-  const myStep = latest?.status === "PENDING" ? latest.steps.find((st) => st.current && st.approvers.some((a) => a.id === actor.id)) : undefined;
-  const request = async () => {
-    setAsking(true);
-    try {
-      const r = await api.post<{ approval: { status: string } }>(`/deals/${dealId}/approvals`);
-      toast.success(r.approval.status === "APPROVED" ? "Approved: no other approver was needed" : "Approval requested");
-      router.refresh();
-    } catch (e) {
-      toast.error(errorMessage(e));
-    } finally {
-      setAsking(false);
-    }
-  };
+  // The server refuses a decision on one's own request; the buttons say the same by not being there
+  const myStep = latest?.status === "PENDING" && latest.requestedBy.id !== actor.id ? latest.steps.find((st) => st.current && st.approvers.some((a) => a.id === actor.id)) : undefined;
   return (
     <section id="approval" className="scroll-mt-24 rounded-xl border border-border bg-card p-4" aria-label="Approval">
       <div className="mb-1 flex items-center justify-between">
@@ -54,7 +42,6 @@ export function ApprovalCard({ dealId, stage, state, reasons, rules, approvals, 
       <p className="text-sm text-muted-foreground">{state !== "NONE_NEEDED" && rules.length > 0 ? <><span className="font-medium text-foreground">{rules.join(", ")}</span> applies. </> : null}{s.text}</p>
       {reasons.length > 0 && state !== "NONE_NEEDED" && <ul className="mt-2 list-disc pl-5 text-xs text-muted-foreground">{reasons.map((r) => <li key={r}>{r}</li>)}</ul>}
       {state === "NONE_NEEDED" && <p className="mt-1 text-xs text-muted-foreground">Rules are set by an administrator under Approval rules.</p>}
-      {canAsk && <Button size="sm" className="mt-3" onClick={request} disabled={asking}>Ask for approval</Button>}
       {latest && (
         <div className="mt-3 border-t border-border pt-3">
           <div className="flex items-center gap-2 text-xs text-muted-foreground"><StatusPill status={latest.status} /> Requested by {latest.requestedBy.fullName} on {fmtDate(latest.requestedAt)}</div>

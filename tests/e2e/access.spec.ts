@@ -75,19 +75,23 @@ test("presales and purchase see only their assigned deals, never prices, and nev
     for (const f of ["dealValue", "expectedGmPct", "forecastCategory", "approvals"]) expect(view, f).not.toHaveProperty(f);
     for (const f of ["unitSalesPrice", "lineValue", "expectedGmPct"]) expect(view.lines[0], f).not.toHaveProperty(f);
     await go(s.page, `/deals/${assigned.id}?tab=lines`);
-    await expect(s.page.locator("table thead tr").first()).not.toContainText("Sales price");
+    const grid = s.page.getByRole("region", { name: "Lines" });
+    await expect(grid.locator("thead")).not.toContainText(/price/i);
     await expect(s.page.getByText("Expected GM")).toHaveCount(0);
-    // Both requests are open at once: presales keeps the BOQ grid (frozen, own-IP cost only) and is never offered
-    // purchase's cost grid; purchase gets the cost grid and nothing of the BOQ
+    // Both requests are open at once, in the one grid: presales sees the BOQ frozen (text cells, the Dell line's
+    // cost read-only, nothing of purchase's tools); purchase gets the cost cells and nothing else
+    await expect(grid.getByLabel("Description for row 1")).toHaveCount(0);
+    await expect(s.page.getByRole("button", { name: /Add row|Enter costs|Import vendor quotes|Set prices/ })).toHaveCount(0);
     if (key === "presales") {
-      await expect(s.page.getByRole("region", { name: "BOQ" })).toBeVisible();
+      await expect(grid.getByText("Bill of quantities")).toBeVisible();
       await expect(s.page.getByText(/frozen until pricing completes/)).toBeVisible();
-      await expect(s.page.getByRole("button", { name: /Add row|Enter costs|Import vendor quotes/ })).toHaveCount(0);
-      await expect(s.page.getByRole("region", { name: "Enter purchase costs" })).toHaveCount(0);
+      await expect(grid.getByLabel("Cost for row 1")).toHaveCount(0);
+      await expect(grid.getByText("₹4,00,000.00")).toBeVisible(); // purchase's cost, read-only
     } else {
-      await expect(s.page.getByRole("region", { name: "Enter purchase costs" })).toBeVisible();
-      await expect(s.page.getByRole("region", { name: "BOQ" })).toHaveCount(0);
+      await expect(grid.getByText("Purchase costs")).toBeVisible();
+      await expect(grid.getByLabel("Cost for row 1")).toBeEnabled();
     }
+    await expect(s.page.getByRole("button", { name: "Actions" })).toHaveCount(0);
     // The customer PO is sales-only; the solution document is not
     expect(view.documents.map((d) => d.id)).not.toContain(poDoc.id);
     expect(view.documents.map((d) => d.id)).toContain(solDoc.id);

@@ -64,32 +64,41 @@ test("sales creates the deal with three lines (catalogue, custom and recurring)"
 const headline = (page: Page) => page.locator("[data-slot=next-headline]");
 const panel = (page: Page) => page.getByRole("region", { name: "What's next" });
 
-test("sales is told to attach the customer's requirement; Advance to BOQ takes the document and hands over to presales", async ({ page }) => {
+test("sales follows the one button: attach the customer's requirement, then Advance to BOQ hands over to presales", async ({ page }) => {
   await login(page, "rep");
   await go(page, dealUrl);
-  // The panel says what is missing; the hero button still opens the hand-over, which asks for the document itself
+  // The panel's button is the only way forward: no stage button in the header, the exceptions sit under Actions
   await expect(headline(page)).toHaveText(/Your next step: attach the customer's requirement/);
-  await expect(panel(page).getByRole("button", { name: "Attach document" })).toBeVisible();
-  await page.getByRole("button", { name: "Advance to BOQ" }).click();
+  await expect(page.getByRole("button", { name: /^Advance to/ })).toHaveCount(0);
+  await page.getByRole("button", { name: "Actions" }).click();
+  await expect(page.getByRole("menuitem", { name: "Put on hold" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: /Advance to BOQ/ })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await panel(page).getByRole("button", { name: "Attach document" }).click();
+  await pickSelect(page, "Kind", "Customer RFP");
+  await page.locator("#doc-file").setInputFiles(pdf("customer-rfp.pdf"));
+  await page.getByRole("button", { name: "Upload", exact: true }).click();
+  await expect(page.getByText("Document uploaded")).toBeVisible();
+  await expect(headline(page)).toHaveText(/Your next step: hand over to presales/);
+  await panel(page).getByRole("button", { name: "Advance to BOQ" }).click();
   await pickSelect(page, "Presales engineer", "Rakesh Yadav");
-  // Scope and the document are both required
+  // The scope is required; the document is already on file, so it is not asked for again
   await page.getByRole("dialog").getByRole("button", { name: "Advance to BOQ" }).click();
   await expect(page.getByText("Say what presales should size and specify.")).toBeVisible();
-  await expect(page.getByText("Attach the customer's requirement.")).toBeVisible();
+  await expect(page.locator("#mv-doc-file")).toHaveCount(0);
   await page.fill("#mv-scope", "Size the server BOQ with the customer's IT team");
-  await pickSelect(page, "Kind", "Customer RFP");
-  await page.locator("#mv-doc-file").setInputFiles(pdf("customer-rfp.pdf"));
   await page.getByRole("dialog").getByRole("button", { name: "Advance to BOQ" }).click();
   await expect(page.getByText("Moved to BOQ")).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByText("BOQ", { exact: true }).first()).toBeVisible();
   await expect(headline(page)).toHaveText("Waiting on presales (Rakesh Yadav): submit the BOQ");
   await expect(page.getByRole("tab", { name: /Documents 1/ })).toBeVisible();
-  // The next step on the path is gated until presales submits, and the lines are presales' now
-  await expect(page.getByRole("button", { name: "Advance to Proposal Submitted" })).toBeDisabled();
+  // Nothing to press until presales submits, and the lines are presales' now: the grid is text, no Save bar
+  await expect(panel(page).getByRole("button")).toHaveCount(1); // the note's Edit
   await page.getByRole("tab", { name: /Lines/ }).click();
-  await expect(page.getByRole("button", { name: "Edit line 1" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Add line" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Add row" })).toHaveCount(0);
+  await expect(page.getByLabel(/for row 1$/)).toHaveCount(0);
+  await expect(page.locator("[data-slot=save-bar]")).toHaveCount(0);
 });
 
 test("presales lands on the deal from My work (opening it starts the request), costs the own-IP line and submits the BOQ to purchase, never seeing a price", async ({ browser }) => {
@@ -104,16 +113,24 @@ test("presales lands on the deal from My work (opening it starts the request), c
   // opening the deal started the request (no Start button anywhere) and landed on the lines, where the work is
   await expect(page.getByRole("button", { name: "Start", exact: true })).toHaveCount(0);
   await expect(page.getByRole("tab", { name: /Lines/ })).toHaveAttribute("data-state", "active");
-  // The BOQ is one grid: presales sets the own-IP cost on row 2 and saves the whole bill; no prices anywhere
-  const boq = page.getByRole("region", { name: "BOQ" });
-  await expect(boq.locator("[data-slot=boq-grid] thead")).not.toContainText(/price/i);
-  await expect(boq.getByLabel("Own-IP cost for row 1")).toBeDisabled(); // a Dell line: purchase prices it
+  // The BOQ is one grid edited in place: presales sets the own-IP cost on row 2; no prices anywhere
+  const boq = page.getByRole("region", { name: "Lines" });
+  await expect(boq.getByText("Bill of quantities")).toBeVisible();
+  await expect(boq.locator("[data-slot=lines-grid] thead")).not.toContainText(/price/i);
+  await expect(boq.getByLabel("Cost for row 1")).toHaveCount(0); // a Dell line: purchase prices it, presales reads it
+  await expect(boq.getByText("No cost").first()).toBeVisible();
   // purchase's job is nowhere on presales' page
-  await expect(page.getByRole("region", { name: "Enter purchase costs" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /Import vendor quotes|Enter costs/ })).toHaveCount(0);
-  await boq.getByLabel("Own-IP cost for row 2").fill("120000");
-  await boq.getByRole("button", { name: "Save BOQ" }).click();
-  await expect(page.getByText(/BOQ saved: 3 lines/)).toBeVisible();
+  await expect(page.locator("[data-slot=save-bar]")).toHaveCount(0);
+  await boq.getByLabel("Cost for row 2").fill("120000");
+  // Something changed: the Save bar appears and the panel's step waits for it, so Save and Submit never compete
+  const bar = page.locator("[data-slot=save-bar]");
+  await expect(bar).toContainText("1 row changed");
+  await expect(panel(page).getByRole("button", { name: "Submit BOQ" })).toBeDisabled();
+  await expect(panel(page).locator("[data-slot=next-reason]")).toHaveText("Save your changes on the Lines tab first.");
+  await bar.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Lines saved")).toBeVisible();
+  await expect(bar).toHaveCount(0);
   await panel(page).getByRole("button", { name: "Submit BOQ" }).click();
   await page.fill("#reason", "Sized with the customer: 2 servers, 12 months of compute");
   // the Dell server line still needs a cost, so submitting names the buyer and asks purchase in the same step
@@ -124,7 +141,7 @@ test("presales lands on the deal from My work (opening it starts the request), c
   await expect(headline(page)).toHaveText(/Waiting on purchase \(Meera Iyer\)/);
   // Handed over: no more editing for presales
   await page.getByRole("tab", { name: /Lines/ }).click();
-  await expect(page.getByRole("button", { name: "Edit line 1" })).toHaveCount(0);
+  await expect(page.getByLabel(/for row 2$/)).toHaveCount(0);
   await context.close();
 });
 
@@ -135,30 +152,32 @@ test("sales sees purchase has the deal; purchase is told which lines to cost and
   await expect(rep.page.locator("[data-slot=needs-you]").getByText(dealName)).toHaveCount(0);
   await go(rep.page, dealUrl);
   await expect(headline(rep.page)).toHaveText("Waiting on purchase (Meera Iyer): enter the purchase cost on the remaining line and complete pricing");
-  // While purchase prices, sales can still price but not change what is sold
+  // While purchase prices, sales can still price but not change what is sold: the same grid, quantity as text
   await rep.page.getByRole("tab", { name: /Lines/ }).click();
-  await expect(rep.page.getByRole("button", { name: "Add line" })).toHaveCount(0);
-  await rep.page.getByRole("button", { name: "Edit line 1" }).click();
-  await expect(rep.page.locator("#line-quantity")).toBeDisabled();
-  await expect(rep.page.locator("#line-unitSalesPrice")).toBeEnabled();
-  await rep.page.keyboard.press("Escape");
+  await expect(rep.page.getByRole("button", { name: "Add row" })).toHaveCount(0);
+  await expect(rep.page.getByLabel("Quantity for row 1")).toHaveCount(0);
+  await expect(rep.page.getByLabel("Price for row 1")).toBeEnabled();
   await rep.context.close();
 
   const buyer = await signedIn(browser, "purchase");
   await go(buyer.page, "/needs-you");
   await buyer.page.locator("section[aria-label='Open requests']").getByText(dealName).locator("xpath=ancestor::div[contains(@class,'flex-wrap')][1]").getByRole("link", { name: "Open deal" }).click();
   await expect(headline(buyer.page)).toHaveText("Your next step: enter the purchase cost on the remaining line and complete pricing");
-  // Opening the deal started the request and landed on the lines, with the cost grid ready; one line shows no cost
+  // Opening the deal started the request and landed on the lines, where only the costs are open; one line shows none
   await expect(buyer.page.getByRole("tab", { name: /Lines/ })).toHaveAttribute("data-state", "active");
-  const grid = buyer.page.getByRole("region", { name: "Enter purchase costs" });
-  await expect(grid).toBeVisible();
-  await expect(buyer.page.getByRole("button", { name: /Edit line/ })).toHaveCount(0); // nothing else on the tab
-  // One grid, one save; completing is offered the moment every line is costed
-  await expect(grid.getByLabel("Cost for line 1")).toHaveValue("");
-  await expect(grid.getByLabel("Cost for line 2")).toHaveValue("120000"); // presales' own-IP cost, editable too
-  await grid.getByLabel("Cost for line 1").fill("1000000");
-  await grid.getByRole("button", { name: "Save costs" }).click();
-  await expect(buyer.page.getByText(/Costs saved on 1 line/)).toBeVisible();
+  const grid = buyer.page.getByRole("region", { name: "Lines" });
+  await expect(grid.getByText("Purchase costs")).toBeVisible();
+  await expect(grid.getByLabel("Description for row 1")).toHaveCount(0);
+  await expect(grid.locator("thead")).not.toContainText(/price/i);
+  await expect(grid.getByLabel("Cost for row 1")).toHaveValue("");
+  await expect(grid.getByLabel("Cost for row 2")).toHaveValue("120000"); // presales' own-IP cost, editable too
+  await grid.getByLabel("Cost for row 1").fill("1000000");
+  await buyer.page.locator("[data-slot=save-bar]").getByRole("button", { name: "Save" }).click();
+  // Every line has a cost now: the message points to the one next step rather than a dialog opening by itself
+  const done = buyer.page.locator("[data-sonner-toast]").filter({ hasText: "Costs saved: every line has one" });
+  await expect(done).toBeVisible();
+  await expect(buyer.page.getByRole("dialog")).toHaveCount(0);
+  await done.getByRole("button", { name: "Complete pricing" }).click();
   await expect(buyer.page.getByRole("dialog", { name: "Complete pricing" })).toBeVisible();
   await buyer.page.fill("#reason", "Best supplier price, 30-day validity");
   await buyer.page.getByRole("dialog").getByRole("button", { name: "Complete pricing" }).click();
@@ -172,14 +191,13 @@ test("sales follows the panel: proposal, negotiation, PO and won; history has ev
   await go(page, dealUrl);
   await expect(page.getByText(/Expected GM/)).toBeVisible();
   await expect(headline(page)).toHaveText("Your next step: send the proposal (quote and email)");
-  // Prices are changed in one grid as well: the value follows
+  // Prices are changed in the same grid, in place: the value follows as you type, then once saved
   await page.getByRole("tab", { name: /Lines/ }).click();
-  await page.getByRole("button", { name: "Set prices" }).click();
-  const prices = page.getByRole("dialog", { name: "Set sales prices" });
-  await prices.getByLabel("Price for line 2").fill("250000");
-  await expect(prices.getByText("₹46.5 L")).toBeVisible();
-  await prices.getByRole("button", { name: "Save prices" }).click();
-  await expect(page.getByText(/Prices saved on 1 line/)).toBeVisible();
+  await expect(page.getByLabel("Quantity for row 1")).toBeVisible(); // what is sold is sales' again
+  await page.getByLabel("Price for row 2").fill("250000");
+  await expect(page.locator("[data-slot=lines-grid] tfoot")).toContainText("₹46.5 L");
+  await page.locator("[data-slot=save-bar]").getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Lines saved")).toBeVisible();
   await expect(page.getByText("₹46.5 L").first()).toBeVisible();
   // The proposal: generate the quotation here, download it, and (no mail server in the test run) mark it as sent
   await panel(page).getByRole("button", { name: "Send proposal" }).click();
@@ -199,12 +217,15 @@ test("sales follows the panel: proposal, negotiation, PO and won; history has ev
   await expect(headline(page)).toHaveText("Your next step: attach the customer's PO under Documents");
   // Requests are over: nothing invites one now
   await expect(page.getByRole("button", { name: "Ask presales" })).toHaveCount(0);
-  await page.getByRole("button", { name: "Advance to Negotiation" }).click();
+  // Negotiation is a side step off the path here, so it is under Actions; won stays the panel's
+  await page.getByRole("button", { name: "Actions" }).click();
+  await expect(page.getByRole("menuitem", { name: "Close as won" })).toHaveCount(0);
+  await page.getByRole("menuitem", { name: "Advance to Negotiation" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "Advance to Negotiation" }).click();
   await expect(page.getByText("Moved to Negotiation")).toBeVisible();
 
-  // Won needs the customer's PO on file: the panel attaches it with the kind preselected
-  await expect(page.getByRole("button", { name: "Close as won" }).first()).toBeDisabled();
+  // Won needs the customer's PO on file: the panel attaches it with the kind preselected; no "Close as won" until then
+  await expect(page.getByRole("button", { name: "Close as won" })).toHaveCount(0);
   await panel(page).getByRole("button", { name: "Attach PO" }).click();
   await expect(page.getByRole("dialog").getByLabel("Kind")).toContainText("Customer PO");
   await page.locator("#doc-file").setInputFiles(pdf("customer-po.pdf"));
