@@ -76,16 +76,25 @@ export async function createAccount(page: Page, name = `Acme ${uid()}`) {
 /** A yyyy-mm-dd some days from now, on the business day in India (the app counts "today" in IST). */
 export const isoDay = (daysFromNow: number) => new Date(Date.now() + daysFromNow * 86_400_000 + 330 * 60_000).toISOString().slice(0, 10);
 
-/** A deal with one third-party line (priced) owned by the signed-in rep; add `needsPresales` for the BOQ path. */
+/** A deal with one third-party line (priced, not yet costed) owned by the signed-in rep; add `needsPresales` for the BOQ path. */
 export async function createDeal(page: Page, opts: { name?: string; needsPresales?: boolean; lines?: Json[]; accountId?: string; contactId?: string } = {}) {
   const L = await lookups(page);
   const acc = opts.accountId ? { id: opts.accountId, contactId: opts.contactId! } : await createAccount(page);
   const bu = L.businessUnits.find((b) => b.name === "IT Infrastructure")!;
   const sub = L.subBusinessUnits.find((s) => s.businessUnitId === bu.id && s.name === "Server")!;
   const oem = L.oems.find((o) => o.name === "Dell")!;
-  const lines = opts.lines ?? [{ description: "Rack server", businessUnitId: bu.id, subBusinessUnitId: sub.id, oemId: oem.id, quantity: "2", unit: "Nos", revenueModel: "ONE_TIME", unitSalesPrice: "500000", unitPurchaseCost: "400000" }];
+  const lines = opts.lines ?? [{ description: "Rack server", businessUnitId: bu.id, subBusinessUnitId: sub.id, oemId: oem.id, quantity: "2", unit: "Nos", revenueModel: "ONE_TIME", unitSalesPrice: "500000" }];
   const deal = await api<{ id: string; code: string; name: string; version: number; stage: string }>(page, "POST", "/deals", { name: opts.name ?? `Deal ${uid()}`, accountId: acc.id, primaryContactId: acc.contactId, expectedCloseDate: isoDay(60), forecastCategory: "PIPELINE", needsPresales: opts.needsPresales ?? false, lines });
   return { ...deal, accountId: acc.id, contactId: acc.contactId };
+}
+
+/** Costs are purchase's: a fixture that needs a costed deal has an admin put the cost on every line without one. */
+export async function costLines(browser: Browser, dealId: string, cost = "400000") {
+  const admin = await signedIn(browser, "admin");
+  const d = await api<{ version: number; lines: { id: string; unitPurchaseCost: string | null }[] }>(admin.page, "GET", `/deals/${dealId}`);
+  const upserts = d.lines.filter((l) => l.unitPurchaseCost === null).map((l) => ({ id: l.id, unitPurchaseCost: cost }));
+  if (upserts.length) await api(admin.page, "PATCH", `/deals/${dealId}/lines`, { version: d.version, upserts, deleteIds: [] });
+  await admin.context.close();
 }
 
 /** Picks a value in a shadcn Select by its label text. */

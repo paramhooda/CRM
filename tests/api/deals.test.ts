@@ -31,18 +31,17 @@ const sub = (bu: string, name: string) => L.subBusinessUnits.find((s) => s.name 
 const oem = (name: string) => L.oems.find((o) => o.name === name)!;
 
 describe("deals", () => {
-  it("a rep creates a deal with a product line, a custom line and an ARR line; values roll up", async () => {
-    const d = expectOk(
-      await rep.post<Deal>("/deals", {
-        name: uniq("DC refresh"),
-        accountId, primaryContactId: contactId, expectedCloseDate: isoDate(60),
-        lines: [
-          { productId: server.id, quantity: 4, unitSalesPrice: "1000000", unitPurchaseCost: "800000" },
-          { description: "Installation services", businessUnitId: sub("Services", "Professional Services").businessUnitId, subBusinessUnitId: sub("Services", "Professional Services").id, oemId: oem("Progression").id, quantity: 10, unit: "Days", unitSalesPrice: "25000" },
-          { productId: noc.id, quantity: 20, revenueModel: "ARR", termMonths: 36, unitSalesPrice: "24000", unitPurchaseCost: "12000" },
-        ],
-      }),
-    );
+  it("a rep creates a deal with a product line, a custom line and an ARR line; values roll up; costs are purchase's", async () => {
+    const lines = [
+      { productId: server.id, quantity: 4, unitSalesPrice: "1000000" },
+      { description: "Installation services", businessUnitId: sub("Services", "Professional Services").businessUnitId, subBusinessUnitId: sub("Services", "Professional Services").id, oemId: oem("Progression").id, quantity: 10, unit: "Days", unitSalesPrice: "25000" },
+      { productId: noc.id, quantity: 20, revenueModel: "ARR", termMonths: 36, unitSalesPrice: "24000" },
+    ];
+    // a cost typed by sales is refused, third party or own IP: purchase gives it
+    const refused = expectError(await rep.post("/deals", { name: uniq("Costed by sales"), accountId, primaryContactId: contactId, expectedCloseDate: isoDate(60), lines: [{ ...lines[0], unitPurchaseCost: "800000" }] }), 400, "VALIDATION");
+    expect(refused.fields?.["lines.0.unitPurchaseCost"]).toBeDefined();
+    expectError(await rep.post("/deals", { name: uniq("Costed by sales"), accountId, primaryContactId: contactId, expectedCloseDate: isoDate(60), lines: [{ ...lines[2], unitPurchaseCost: "12000" }] }), 400, "VALIDATION");
+    const d = expectOk(await rep.post<Deal>("/deals", { name: uniq("DC refresh"), accountId, primaryContactId: contactId, expectedCloseDate: isoDate(60), lines }));
     expect(d.code).toMatch(/^OPP-FY\d{2}-\d{4}$/);
     expect(d.stage).toBe("QUALIFIED");
     expect(d.needsPresales).toBe(true); // Server and NOC need presales
@@ -50,11 +49,13 @@ describe("deals", () => {
     // 4 × 10,00,000 + 10 × 25,000 + 20 × 24,000 × 3 years
     expect(d.dealValue).toBe("5690000");
     expect(d.annualRecurringValue).toBe("480000");
-    expect(d.totalCost).toBeNull(); // the custom line has no cost yet
+    expect(d.totalCost).toBeNull(); // the HPE and custom lines have no cost yet
     expect(d.primaryBusinessUnit?.name).toBe("IT Infrastructure");
     expect(d.primaryOem?.name).toBe("HPE");
     expect(d.lines[2]!.lineValue).toBe("1440000");
-    expect(d.lines[0]!.expectedGmPct).toBe("20");
+    // the own-IP catalogue line arrives at the product's standard cost; the third-party and custom lines wait for purchase
+    expect(d.lines.map((l) => l.unitPurchaseCost === null)).toEqual([true, true, false]);
+    expect(d.lines[0]!.expectedGmPct).toBeNull();
     expect(d.lines[0]!.editable).toEqual(["spec", "price", "delete"]);
     const adv = d.moves.find((m) => m.action === "ADVANCE")!;
     expect(adv).toMatchObject({ toStage: "BOQ", enabled: true, needsDocument: true }); // the hand-over asks for the customer's document
@@ -97,6 +98,7 @@ describe("deals", () => {
   it("lines editor: a rep changes spec and price but not cost; lines are renumbered after a delete; approvals lapse on price change", async () => {
     const d = expectOk(await rep.post<Deal>("/deals", { name: uniq("Lines deal"), accountId, expectedCloseDate: isoDate(30), lines: [{ productId: laptop.id, quantity: 10, unitSalesPrice: "70000" }, { productId: server.id, quantity: 1 }] }));
     expectError(await rep.patch(`/deals/${d.id}/lines`, { version: d.version, upserts: [{ id: d.lines[0]!.id, unitPurchaseCost: "60000" }] }), 403);
+    expectError(await rep.patch(`/deals/${d.id}/lines`, { version: d.version, upserts: [{ productId: noc.id, unitPurchaseCost: "60000" }] }), 403); // nor on a new line, own IP or not
     const u = expectOk(await rep.patch<Deal>(`/deals/${d.id}/lines`, { version: d.version, upserts: [{ id: d.lines[0]!.id, quantity: 12, unitSalesPrice: "72000" }, { description: "Cabling", businessUnitId: sub("IT Infrastructure", "Others").businessUnitId, subBusinessUnitId: sub("IT Infrastructure", "Others").id, oemId: oem("Dell").id, salesMethodId: L.salesMethods[0]!.id, quantity: 1, unitSalesPrice: "15000" }], deleteIds: [d.lines[1]!.id] }));
     expect(u.lines.map((l) => [l.lineNo, l.description.slice(0, 7), l.lineValue])).toEqual([[1, "Lenovo ", "864000"], [2, "Cabling", "15000"]]);
     expect(u.dealValue).toBe("879000");

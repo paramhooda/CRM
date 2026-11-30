@@ -135,7 +135,7 @@ export function LineDialog({ open, onOpenChange, initial, editable, onSave, titl
             </Field>
             {f.values.revenueModel === "ARR" && num("termMonths", "Term (months)", spec, "Line value = annual value × term ÷ 12")}
             {editable.has("price") && num("unitSalesPrice", "Unit sales price (₹)", true)}
-            {editable.has("cost") && num("unitPurchaseCost", "Unit purchase cost (₹)", true, ownIp ? "Own IP: the standard cost unless you set one." : undefined)}
+            {editable.has("cost") && num("unitPurchaseCost", "Unit purchase cost (₹)", true, ownIp ? "Own IP: the catalogue's standard cost unless you set one." : undefined)}
           </div>
           <FormError message={f.formError && !Object.keys(f.errors).length ? f.formError : null} />
           <DialogFooter>

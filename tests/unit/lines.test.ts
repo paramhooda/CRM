@@ -66,8 +66,11 @@ describe("line rules", () => {
     expect([...lineFieldWhitelist({ ...base, role: "SALES", canEditDeal: true })]).toEqual(["spec", "price", "delete"]);
     expect([...lineFieldWhitelist({ ...base, role: "SALES" })]).toEqual([]);
     expect([...lineFieldWhitelist({ ...base, role: "PRESALES", isAssignedPresales: true })]).toEqual(["spec", "delete"]);
-    expect([...lineFieldWhitelist({ ...base, role: "PRESALES", isAssignedPresales: true, lineOwnIp: true })]).toContain("cost");
+    // costs are purchase's alone: neither sales nor presales gets one, own IP or not
+    expect([...lineFieldWhitelist({ ...base, role: "PRESALES", isAssignedPresales: true, lineOwnIp: true })]).toEqual(["spec", "delete"]);
+    expect([...lineFieldWhitelist({ ...base, role: "SALES", canEditDeal: true, lineOwnIp: true })]).toEqual(["spec", "price", "delete"]);
     expect([...lineFieldWhitelist({ ...base, role: "PURCHASE", isAssignedPurchase: true })]).toEqual(["cost"]);
+    expect([...lineFieldWhitelist({ ...base, role: "PURCHASE", isAssignedPurchase: true, lineOwnIp: true })]).toEqual(["cost"]);
     expect([...lineFieldWhitelist({ ...base, role: "PURCHASE" })]).toEqual([]);
     expect([...lineFieldWhitelist({ ...base, role: "ADMIN", dealOpen: false })]).toEqual([]);
   });
@@ -77,7 +80,7 @@ describe("line rules", () => {
     expect([...lineFieldWhitelist({ ...base, role: "SALES", openPricingRequest: true })]).toEqual(["price"]);
     expect([...lineFieldWhitelist({ ...base, role: "SALES_HEAD", openPresalesRequest: true })]).toEqual([]);
     expect([...lineFieldWhitelist({ ...base, role: "PRESALES", openPricingRequest: true })]).toEqual([]);
-    expect([...lineFieldWhitelist({ ...base, role: "PRESALES", openPricingRequest: true, lineOwnIp: true })]).toEqual(["cost"]);
+    expect([...lineFieldWhitelist({ ...base, role: "PRESALES", openPricingRequest: true, lineOwnIp: true })]).toEqual([]);
     expect([...lineFieldWhitelist({ ...base, role: "PURCHASE", openPricingRequest: true })]).toEqual(["cost"]);
     expect([...lineFieldWhitelist({ ...base, role: "ADMIN", openPresalesRequest: true, openPricingRequest: true })]).toEqual(["spec", "price", "cost", "delete"]);
   });

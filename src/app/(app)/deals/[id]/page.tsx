@@ -60,7 +60,7 @@ export default async function DealPage({ params, searchParams }: { params: Promi
       ]
     : [
         { label: "Lines", value: d.lines.length, sub: `${d.lines.filter((l) => l.unitPurchaseCost !== null).length} costed` },
-        { label: "Cost", value: <Money value={d.lines.reduce((s, l) => s + Number(l.lineCost ?? 0), 0)} />, sub: d.facts.uncostedThirdPartyLines > 0 ? `${d.facts.uncostedThirdPartyLines} third-party line${d.facts.uncostedThirdPartyLines === 1 ? "" : "s"} to cost` : "All third-party lines costed", warn: d.facts.uncostedThirdPartyLines > 0 && d.facts.openPricingRequest },
+        { label: "Cost", value: <Money value={d.lines.reduce((s, l) => s + Number(l.lineCost ?? 0), 0)} />, sub: d.facts.uncostedLines > 0 ? `${d.facts.uncostedLines} line${d.facts.uncostedLines === 1 ? "" : "s"} to cost` : "Every line costed", warn: d.facts.uncostedLines > 0 && d.facts.openPricingRequest },
         { label: "Close date", value: fmtDate(d.expectedCloseDate), sub: relativeDays(d.expectedCloseDate) },
       ];
   const closed = ["CLOSED_WON", "CLOSED_LOST", "DROPPED"].includes(d.stage);

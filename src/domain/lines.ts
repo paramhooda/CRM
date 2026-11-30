@@ -109,7 +109,11 @@ export type LineEditContext = {
   openPricingRequest: boolean;
 };
 
-/** Which groups of line fields the actor may change. */
+/**
+ * Which groups of line fields the actor may change. Costs are purchase's alone (the assigned buyer, on every
+ * line; an admin may stand in): sales and presales never enter one. An own-IP catalogue line arrives with the
+ * product's standard cost; any line still without a cost goes to purchase through the pricing request.
+ */
 export function lineFieldWhitelist(c: LineEditContext): Set<LineField> {
   const out = new Set<LineField>();
   if (!c.dealOpen) return out;
@@ -119,10 +123,7 @@ export function lineFieldWhitelist(c: LineEditContext): Set<LineField> {
     out.add("price");
     if (!c.openPricingRequest) out.add("delete");
   }
-  if (c.role === "PRESALES" && c.isAssignedPresales) {
-    if (!c.openPricingRequest) { out.add("spec"); out.add("delete"); }
-    if (c.lineOwnIp) out.add("cost");
-  }
+  if (c.role === "PRESALES" && c.isAssignedPresales && !c.openPricingRequest) { out.add("spec"); out.add("delete"); }
   if (c.role === "PURCHASE" && c.isAssignedPurchase) out.add("cost");
   return out;
 }

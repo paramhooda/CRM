@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { go, api, createDeal, isoDay, lookups, signedIn, status, pdf } from "./helpers";
+import { go, api, costLines, createDeal, isoDay, lookups, signedIn, status, pdf } from "./helpers";
 
 test("a sales person cannot see or change another rep's deal through the screens or the API", async ({ browser }) => {
   const rep = await signedIn(browser, "rep");
@@ -43,6 +43,7 @@ test("presales and purchase see only their assigned deals, never prices, and nev
   const rep = await signedIn(browser, "rep");
   const L = await lookups(rep.page);
   const assigned = await createDeal(rep.page, { needsPresales: true });
+  await costLines(browser, assigned.id); // purchase's cost, so presales has one to read
   const unassigned = await createDeal(rep.page);
   const presalesUser = (await api<{ rows: { id: string; email: string }[] }>(rep.page, "GET", "/users")).rows.find((u) => u.email === "rakesh.yadav@progression.com")!;
   const buyer = (await api<{ rows: { id: string; email: string }[] }>(rep.page, "GET", "/users")).rows.find((u) => u.email === "meera.iyer@progression.com")!;

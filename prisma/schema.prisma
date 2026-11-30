@@ -342,7 +342,7 @@ model Product {
   defaultTermMonths Int?         @map("default_term_months")
   /// Indicative list price per unit (annual for ARR), INR.
   listPrice         Decimal?     @map("list_price") @db.Decimal(16, 2)
-  /// Standard cost per unit, used as the default purchase cost of own-IP lines, INR.
+  /// Standard cost per unit, INR: the purchase cost an own-IP line takes when it is added (purchase or an admin may change it).
   standardCost      Decimal?     @map("standard_cost") @db.Decimal(16, 2)
   /// GST classification code.
   hsnSac            String?      @map("hsn_sac")
@@ -715,7 +715,7 @@ model DealLine {
   termMonths        Int?         @map("term_months")
   /// Sales price per unit (annual for ARR), INR. Set by sales.
   unitSalesPrice    Decimal?     @map("unit_sales_price") @db.Decimal(16, 2)
-  /// Purchase cost per unit (annual for ARR), INR. Set by purchase, or presales for own-IP lines.
+  /// Purchase cost per unit (annual for ARR), INR. Set by purchase (an admin may); own-IP catalogue lines start at the product's standard cost.
   unitPurchaseCost  Decimal?     @map("unit_purchase_cost") @db.Decimal(16, 2)
   costSetById       String?      @map("cost_set_by_id") @db.Uuid
   costSetAt         DateTime?    @map("cost_set_at") @db.Timestamptz(6)

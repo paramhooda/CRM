@@ -190,7 +190,7 @@ The product catalogue. A product fixes the business unit, Sub BU and OEM of a de
 | `revenue_model` | enum RevenueModel | yes | Default revenue model for lines of this product. Allowed values: `ONE_TIME`, `ARR`. | default ONE_TIME) @map("revenue_model" |
 | `default_term_months` | integer | no | Default term in months for ARR products. |  |
 | `list_price` | decimal (Decimal(16, 2)) | no | Indicative list price per unit (annual for ARR), INR. |  |
-| `standard_cost` | decimal (Decimal(16, 2)) | no | Standard cost per unit, used as the default purchase cost of own-IP lines, INR. |  |
+| `standard_cost` | decimal (Decimal(16, 2)) | no | Standard cost per unit, INR: the purchase cost an own-IP line takes when it is added (purchase or an admin may change it). |  |
 | `hsn_sac` | text | no | GST classification code. |  |
 | `is_active` | boolean | yes |  | default true) @map("is_active" |
 | `created_by_id` | text (Uuid) | no |  |  |
@@ -463,7 +463,7 @@ One item sold on a deal: a catalogue product or a custom item, with quantity, pr
 | `revenue_model` | enum RevenueModel | yes |  Allowed values: `ONE_TIME`, `ARR`. | default ONE_TIME) @map("revenue_model" |
 | `term_months` | integer | no | Term in months; required for ARR lines. |  |
 | `unit_sales_price` | decimal (Decimal(16, 2)) | no | Sales price per unit (annual for ARR), INR. Set by sales. |  |
-| `unit_purchase_cost` | decimal (Decimal(16, 2)) | no | Purchase cost per unit (annual for ARR), INR. Set by purchase, or presales for own-IP lines. |  |
+| `unit_purchase_cost` | decimal (Decimal(16, 2)) | no | Purchase cost per unit (annual for ARR), INR. Set by purchase (an admin may); own-IP catalogue lines start at the product's standard cost. |  |
 | `cost_set_by_id` | text (Uuid) | no |  |  |
 | `cost_set_at` | timestamp (UTC) (Timestamptz(6)) | no |  |  |
 | `sales_method_id` | text (Uuid) | no | B2B, MoQ or Stock; null for own-IP lines. |  |

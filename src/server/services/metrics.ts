@@ -215,7 +215,7 @@ export async function myWork(actor: Actor, forUserId?: string) {
     if (r.deal.stage === "HOLD") return "Deal on hold";
     if (r.status === "REQUESTED") return "Not started";
     if (kind === "presales") return r.deal.lines.length === 0 ? "No lines yet: build the BOQ" : "Refine the lines, then submit the BOQ";
-    const n = r.deal.lines.filter((l) => !l.oem.isOwnIp && l.unitPurchaseCost === null).length;
+    const n = r.deal.lines.filter((l) => l.unitPurchaseCost === null).length;
     return n === 0 ? "All lines costed: complete pricing" : `${n} line${n === 1 ? "" : "s"} to cost`;
   };
   const rows = kind === "pricing"

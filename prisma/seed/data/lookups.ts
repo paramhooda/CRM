@@ -53,14 +53,11 @@ export const BUSINESS_UNITS: { name: string; code: string; colourToken: string; 
   },
 ];
 
-/** Own IP: Progression and Neon Cloud. */
+/** Own IP: Progression and Neon Cloud. The third-party OEMs are the ones the catalogue uses; admins add the rest. */
 export const OEMS: { name: string; isOwnIp: boolean }[] = [
   { name: "Progression", isOwnIp: true },
   { name: "Neon Cloud", isOwnIp: true },
-  ...[
-    "AWS", "Azure", "HPE", "HPI", "Lenovo", "Dell", "Acer", "VMware", "Nutanix", "Cisco", "Fortinet", "Zscaler",
-    "Crowdstrike", "Forcepoint", "Cato", "Seclore", "Seqrite", "GISPL", "Holm", "Veeam", "Acronis", "Commvault",
-  ].map((name) => ({ name, isOwnIp: false })),
+  ...["HPE", "Dell", "Lenovo", "HPI", "Cisco", "VMware", "Fortinet", "Crowdstrike", "Veeam", "AWS", "Azure"].map((name) => ({ name, isOwnIp: false })),
 ];
 
 export const LEAD_SOURCES = ["OEM Referral", "Distributor Referral", "Existing Customer", "Inbound", "Outbound", "Tender", "Event"];

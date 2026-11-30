@@ -95,6 +95,14 @@ export const uniq = (prefix: string) => `${prefix} ${Date.now().toString(36)}${M
 /** A yyyy-mm-dd some days from now, on the business day in India (the app counts "today" in IST). */
 export const isoDate = (daysFromNow: number) => new Date(Date.now() + daysFromNow * 86_400_000 + 330 * 60_000).toISOString().slice(0, 10);
 
+/** Costs are purchase's: a fixture that needs a costed deal has an admin put the cost on every line without one. */
+export async function costLines<T extends { id: string; version: number; lines: { id: string; unitPurchaseCost: string | null }[] }>(deal: T, cost = "60000"): Promise<T> {
+  const admin = await as("admin");
+  const upserts = deal.lines.filter((l) => l.unitPurchaseCost === null).map((l) => ({ id: l.id, unitPurchaseCost: cost }));
+  if (!upserts.length) return deal;
+  return expectOk(await admin.patch<T>(`/deals/${deal.id}/lines`, { version: deal.version, upserts, deleteIds: [] }));
+}
+
 /** Attaches a small file of the named kind to a deal, as that client. */
 export async function uploadDoc(c: Client, dealId: string, kindName: string, fileName = "file.pdf", content = "%PDF-1.4 test", mime = "application/pdf") {
   const kinds = expectOk(await c.get<{ documentKinds: { id: string; name: string }[] }>("/lookups")).documentKinds;

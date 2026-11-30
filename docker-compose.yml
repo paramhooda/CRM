@@ -8,8 +8,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-crm}
       POSTGRES_DB: crm
       TZ: UTC
-    ports:
-      - "${DB_PORT:-5432}:5432"
+    # No host port here: docker-compose.override.yml publishes one for local development
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -26,6 +25,7 @@ services:
     environment:
       DATABASE_URL: postgresql://crm:${POSTGRES_PASSWORD:-crm}@db:5432/crm
       SEED_DEMO_DATA: ${SEED_DEMO_DATA:-false}
+      SEED_PASSWORD: ${SEED_PASSWORD:-}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       AI_MODEL: ${AI_MODEL:-gpt-4o-mini}

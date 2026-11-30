@@ -1,9 +1,10 @@
 import { test, expect } from "@playwright/test";
-import { go, createDeal, login, pickSelect, uid } from "./helpers";
+import { go, costLines, createDeal, login, pickSelect, uid } from "./helpers";
 
-test("editing a deal's name, forecast and a line price shows old and new values in the history", async ({ page }) => {
+test("editing a deal's name, forecast and a line price shows old and new values in the history", async ({ page, browser }) => {
   await login(page, "rep");
   const deal = await createDeal(page, { name: `Audit deal ${uid()}` });
+  await costLines(browser, deal.id); // so the margin exists and moves with the price
   const newName = `${deal.name} renamed`;
 
   await go(page, `/deals/${deal.id}/edit`);

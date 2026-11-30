@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { Client, as, expectError, expectOk, isoDate, uniq } from "./helpers";
+import { Client, as, costLines, expectError, expectOk, isoDate, uniq } from "./helpers";
 
-type Deal = { id: string; version: number; stage: string; lines: { id: string }[]; emails: { status: string }[] };
+type Deal = { id: string; version: number; stage: string; lines: { id: string; unitPurchaseCost: string | null }[]; emails: { status: string }[] };
 
 let rep: Client, presales: Client, admin: Client;
 let accountId: string, contactId: string, laptopId: string;
@@ -16,7 +16,8 @@ beforeAll(async () => {
 describe("emails and the proposal", () => {
   it("without a mail server nothing is sent and the deal stays put; the manual advance still works; a refused message is kept as failed", async () => {
     expect(expectOk(await rep.get<{ enabled: boolean }>("/emails")).enabled).toBe(false);
-    let d = expectOk(await rep.post<Deal>("/deals", { name: uniq("Mailed deal"), accountId, primaryContactId: contactId, expectedCloseDate: isoDate(30), lines: [{ productId: laptopId, quantity: 2, unitSalesPrice: "72000", unitPurchaseCost: "60000" }] }));
+    let d = expectOk(await rep.post<Deal>("/deals", { name: uniq("Mailed deal"), accountId, primaryContactId: contactId, expectedCloseDate: isoDate(30), lines: [{ productId: laptopId, quantity: 2, unitSalesPrice: "72000" }] }));
+    d = await costLines(d);
     const mail = { to: ["kavita@example.com"], cc: ["boss@example.com"], subject: "Proposal", body: "Please find the quotation attached.", documentIds: [] as string[] };
     expectError(await rep.post(`/deals/${d.id}/emails`, { ...mail, to: [] }), 400);
     expectError(await rep.post(`/deals/${d.id}/emails`, { ...mail, to: ["not-an-address"] }), 400);

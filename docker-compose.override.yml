@@ -1,0 +1,7 @@
+# Local development only: Compose merges this file automatically, so `docker compose up -d db` publishes Postgres
+# on the host for `npm run dev` and the tests. A server deployment runs `docker compose -f docker-compose.yml …`
+# and keeps the database reachable from the app container alone (see docs/UAT.md).
+services:
+  db:
+    ports:
+      - "${DB_PORT:-5432}:5432"

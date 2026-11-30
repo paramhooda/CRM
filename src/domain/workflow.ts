@@ -47,7 +47,7 @@ export function requestBlockers(kind: RequestKind, f: DealFacts, v: Viewer): str
   }
   if (f.openPricingRequest) out.push("There is already an open pricing request on this deal.");
   if (f.lineCount === 0) out.push("Add the lines first; purchase prices what is on the deal.");
-  else if (f.thirdPartyLines === 0) out.push("Every line is own IP; there is nothing for purchase to price.");
+  else if (f.uncostedLines === 0 && f.thirdPartyLines === 0) out.push("Every line is own IP and has its cost; there is nothing for purchase to price.");
   if (f.openPresalesRequest && !v.isAssignedPresales && v.role !== "ADMIN") out.push("Presales is still working on the BOQ; they ask purchase, or wait for the BOQ.");
   if (!v.canEdit && !v.isAssignedPresales) out.push("Only the deal owner, their manager or the assigned presales engineer can ask purchase.");
   return out;
@@ -123,13 +123,12 @@ export function menuMoves(moves: Move[], steps: Pick<Step, "action">[]): Move[] 
 /** The pricing block shared by every stage after the lines exist: costs, then sales prices, then approval. */
 function priceSteps(f: DealFacts): Draft[] {
   const out: Draft[] = [];
-  if (f.thirdPartyLines > 0) {
-    const n = f.uncostedThirdPartyLines;
+  // Costs are purchase's: every line without one (third-party, or own IP without a standard cost) goes to them
+  if (f.thirdPartyLines > 0 || f.uncostedLines > 0) {
+    const n = f.uncostedLines;
     if (f.openPricingRequest) out.push({ key: "costs", label: n > 0 ? `Enter the purchase cost on ${plural(n, "the remaining line", "N lines")} and complete pricing` : "Complete pricing", owner: "PURCHASE", action: n > 0 ? "ENTER_COSTS" : "COMPLETE_PRICING", hint: f.pricingRequest === "REQUESTED" ? "Purchase has been asked for prices and has not opened the deal yet." : undefined });
-    else out.push({ key: "ask-pricing", label: "Ask purchase for prices", owner: "SALES", action: "ASK_PRICING", done: n === 0, hint: "Purchase enters the purchase cost on every third-party line." });
+    else out.push({ key: "ask-pricing", label: "Ask purchase for prices", owner: "SALES", action: "ASK_PRICING", done: n === 0, hint: "Purchase enters the purchase cost on every line that has none." });
   }
-  const ownIpUncosted = f.uncostedLines - f.uncostedThirdPartyLines;
-  if (ownIpUncosted > 0) out.push({ key: "own-ip-costs", label: `Enter the cost on ${plural(ownIpUncosted, "the own-IP line", "N own-IP lines")}`, owner: "PRESALES", action: "ENTER_COSTS", hint: "Own-IP lines take the product's standard cost; presales or an admin sets it." });
   out.push({ key: "prices", label: f.unpricedLines > 0 ? `Set a sales price on ${plural(f.unpricedLines, "the remaining line", "N lines")}` : "Set the sales prices", owner: "SALES", action: "SET_PRICES", done: f.lineCount > 0 && f.unpricedLines === 0, hint: "Add the margin per line; the deal's GM updates as you go." });
   const rules = f.approvalRules.length ? f.approvalRules.join(", ") : "an approval rule";
   if (f.approvalState === "NEEDED" || f.approvalState === "STALE" || f.approvalState === "REJECTED")
@@ -167,8 +166,8 @@ function stageSteps(f: DealFacts): { steps: Draft[]; done?: string; detail?: str
     case "BOQ": {
       const steps: Draft[] = [];
       if (f.openPresalesRequest) {
-        steps.push({ key: "lines", label: f.lineCount === 0 ? "Build the BOQ: add the lines" : "Refine the BOQ lines", owner: "PRESALES", action: "ADD_LINES", done: f.lineCount > 0, hint: f.presalesRequest === "REQUESTED" ? "Presales has been asked and has not opened the deal yet." : "Products, quantities, terms; costs on own-IP lines." });
-        steps.push({ key: "submit-boq", label: "Submit the BOQ", owner: "PRESALES", action: "SUBMIT_BOQ", hint: f.lineCount === 0 ? "Needs at least one line." : f.uncostedThirdPartyLines > 0 ? "Hands the deal to purchase for prices, with a short summary for sales." : "Hands the deal back to sales with a short summary." });
+        steps.push({ key: "lines", label: f.lineCount === 0 ? "Build the BOQ: add the lines" : "Refine the BOQ lines", owner: "PRESALES", action: "ADD_LINES", done: f.lineCount > 0, hint: f.presalesRequest === "REQUESTED" ? "Presales has been asked and has not opened the deal yet." : "Products, quantities, terms." });
+        steps.push({ key: "submit-boq", label: "Submit the BOQ", owner: "PRESALES", action: "SUBMIT_BOQ", hint: f.lineCount === 0 ? "Needs at least one line." : f.uncostedLines > 0 ? "Hands the deal to purchase for prices, with a short summary for sales." : "Hands the deal back to sales with a short summary." });
       } else if (f.presalesRequest === "SUBMITTED") steps.push({ key: "boq", label: "BOQ submitted by presales", owner: "PRESALES", done: true });
       else steps.push({ key: "ask-presales", label: "Ask presales for the BOQ (or Skip BOQ under Actions if none is needed)", owner: "SALES", action: "ASK_PRESALES" });
       if (f.lineCount > 0 || !f.openPresalesRequest) steps.push(...priceSteps(f));

@@ -43,6 +43,23 @@ const tinyPdf = (title: string) => Buffer.from(`%PDF-1.4\n1 0 obj<</Type/Catalog
 export async function seedDemo(db: PrismaClient, ref: Reference, log: (s: string) => void) {
   const r = rng(20261113);
   const now = new Date();
+
+  // Quarterly targets for every sales person, this fiscal year and the last (made-up numbers: demo only)
+  const fy = fiscalYearOf(now);
+  const salesPeople = PEOPLE.filter((p) => p.role === "SALES");
+  for (const [i, p] of salesPeople.entries()) {
+    const base = 30_000_000 + (i % 5) * 7_500_000;
+    for (const year of [fy - 1, fy])
+      for (const quarter of [1, 2, 3, 4]) {
+        const targetValue = Math.round((base * (year === fy ? 1.1 : 1)) / 4);
+        await db.salesTarget.upsert({
+          where: { userId_fiscalYear_quarter: { userId: ref.users.get(p.fullName)!.id, fiscalYear: year, quarter } },
+          create: { userId: ref.users.get(p.fullName)!.id, fiscalYear: year, quarter, targetValue },
+          update: { targetValue },
+        });
+      }
+  }
+  log(`Targets: FY${String(fy - 1).slice(2)} and FY${String(fy).slice(2)} for ${salesPeople.length} sales people`);
   const daysAgo = (n: number) => new Date(now.getTime() - n * DAY);
   const dateOnly = (d: Date) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
   const sales = PEOPLE.filter((p) => p.role === "SALES").map((p) => ref.users.get(p.fullName)!);

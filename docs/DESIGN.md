@@ -147,8 +147,8 @@ real state (target met, overdue).
   italics; a bold TOTAL row; below, the VARIABLE PAYOUT block (overall attainment, base, the two accelerators, a
   bold total on a green tint) beside the notes. Amounts are ₹ lakh with two decimals and Indian grouping (`lakh()`),
   percentages one decimal. The list page is one row per person with the same figures and an Open / Set up button.
-- Lines grid, frozen: while purchase prices, presales' cells are text except the own-IP cost inputs, the Add row,
-  Import and remove controls are gone, and the card's description says so.
+- Lines grid, frozen: while purchase prices, every one of presales' cells is text (the cost column always is, for
+  presales and sales), the Add row, Import and remove controls are gone, and the card's description says so.
 - Send proposal: a two-part dialog, the quotation block on `--background` (number, validity, subtotal, Download,
   Generate or New revision) above the email fields and an attachment checklist; a tinted amber note when the
   server cannot send. Admin Settings: four cards with tinted icon squares, one Save each.

@@ -125,6 +125,19 @@ buyer's save costs the last line the confirmation carries Complete pricing as it
 opening by itself. The price grid, the BOQ grid, the line dialog on the deal page and the header's stage buttons
 are gone.
 
+**Costs belong to purchase, a minimal catalogue, and a UAT-ready start, ninth round**: "why is presales putting
+prices for NOC?" Presales had a cost input on own-IP lines, and sales could post a purchase cost when creating a
+deal. Now nobody on the sales side enters a cost: an own-IP catalogue line arrives with the product's standard
+cost, every line still without one (third party, a custom own-IP line) is purchase's through the pricing request,
+the server refuses a cost from sales or presales (400 at creation, 403 in the editor), and the "own-IP costs" step
+is gone. The seed catalogue is 25 products, one or two per Sub BU (was 106 from templates × OEMs), the OEM list
+the ones they use, and the seed creates products and people only when missing, so an admin's prices and a
+person's password survive a restart (the made-up sales targets moved to the demo data). For UAT the container
+seeds only an empty database (`--if-empty`), without demo data the people get a temporary password
+(`SEED_PASSWORD`) and a forced change at first sign-in, Postgres is no longer published on the host (the
+developer override file does that locally), and `docs/UAT.md` is the runbook. Next.js moved to 16.4.6 for the
+published advisories against 16.4.3.
+
 ## 2. Decisions and assumptions
 
 Taken with the owner during the build:
@@ -236,4 +249,5 @@ Sign in as `vivek.malhotra@progression.com` (Sales Head), `rakesh.pawar@progress
 `rakesh.yadav@progression.com` (Presales), `meera.iyer@progression.com` (Purchase) or `admin@progression.com`.
 
 Whole stack in Docker: `docker compose up --build` (set `SEED_DEMO_DATA=true` in `.env` for the demo data). Tests: `npm test`, `npm run test:api`, `npm run test:e2e` against a running seeded server,
-or `npm run test:all` for the full proof.
+or `npm run test:all` for the full proof. A UAT or production server follows `docs/UAT.md` (reference data and the
+real people only, temporary passwords changed at first sign-in, HTTPS through a reverse proxy, backups).

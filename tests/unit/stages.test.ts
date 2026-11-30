@@ -11,7 +11,6 @@ const facts = (p: Partial<DealFacts> = {}): DealFacts => ({
   unpricedLines: 0,
   uncostedLines: 0,
   thirdPartyLines: 2,
-  uncostedThirdPartyLines: 0,
   presalesDocuments: 1,
   presalesRequest: null,
   pricingRequest: null,
@@ -115,8 +114,8 @@ describe("stage path", () => {
   });
 
   it("the proposal needs every line costed, so a GM rule can't be skipped by leaving costs empty", () => {
-    expect(findMove(facts({ stage: "BOQ", uncostedLines: 1, uncostedThirdPartyLines: 1 }), owner, "ADVANCE")).toMatchObject({ enabled: false, reason: expect.stringMatching(/purchase cost/) });
-    expect(proposalBlockers(facts({ needsPresales: false, uncostedLines: 2, uncostedThirdPartyLines: 2, unpricedLines: 1 }))).toEqual([
+    expect(findMove(facts({ stage: "BOQ", uncostedLines: 1 }), owner, "ADVANCE")).toMatchObject({ enabled: false, reason: expect.stringMatching(/purchase cost/) });
+    expect(proposalBlockers(facts({ needsPresales: false, uncostedLines: 2, unpricedLines: 1 }))).toEqual([
       "Enter the purchase cost on 2 lines (ask purchase for prices) so the margin is known.",
       "Set a sales price on the remaining line.",
     ]);
@@ -127,7 +126,7 @@ describe("stage path", () => {
     expect(findMove(ready, owner, "ADVANCE")!.enabled).toBe(true);
     expect(findMove({ ...ready, approvalState: "STALE", approvalRules: ["Large deal: ₹1 Cr or more"] }, owner, "ADVANCE")).toMatchObject({ enabled: false, reason: expect.stringMatching(/approval first \(Large deal/) });
     expect(findMove({ ...ready, unpricedLines: 1 }, owner, "ADVANCE")!.reason).toMatch(/sales price/);
-    expect(findMove({ ...ready, uncostedLines: 1, uncostedThirdPartyLines: 1 }, owner, "ADVANCE")!.reason).toMatch(/purchase cost/);
+    expect(findMove({ ...ready, uncostedLines: 1 }, owner, "ADVANCE")!.reason).toMatch(/purchase cost/);
     expect(wonBlockers(facts({ stage: "NEGOTIATION", lineCount: 0 }))).toContain("Add at least one line.");
   });
 

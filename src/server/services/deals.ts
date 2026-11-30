@@ -88,7 +88,6 @@ export function todayDate(now = new Date()): Date {
 const isOpenRequest = (r: { status: string }) => (OPEN_REQUEST_PRESALES as readonly string[]).includes(r.status);
 
 export function dealFacts(deal: DealDetailRecord, approval: ApprovalState, approvalRules: string[] = []): DealFacts {
-  const thirdParty = deal.lines.filter((l) => !l.oem.isOwnIp);
   return {
     stage: deal.stage,
     heldFromStage: deal.heldFromStage,
@@ -98,8 +97,7 @@ export function dealFacts(deal: DealDetailRecord, approval: ApprovalState, appro
     lineCount: deal.lines.length,
     unpricedLines: deal.lines.filter((l) => l.unitSalesPrice === null).length,
     uncostedLines: deal.lines.filter((l) => l.unitPurchaseCost === null).length,
-    thirdPartyLines: thirdParty.length,
-    uncostedThirdPartyLines: thirdParty.filter((l) => l.unitPurchaseCost === null).length,
+    thirdPartyLines: deal.lines.filter((l) => !l.oem.isOwnIp).length,
     presalesDocuments: deal.documents.filter((d) => !d.kind.restrictedToSales).length,
     presalesRequest: deal.presalesRequests[0]?.status ?? null,
     pricingRequest: deal.pricingRequests[0]?.status ?? null,
@@ -379,7 +377,13 @@ export async function createDeal(actor: Actor, input: CreateDealInput, requestId
   }
   await assertLeadSource(input.leadSourceId);
   const refs = await lineRefs();
-  const lines = (input.lines ?? []).map((l, i) => resolveLine(l, refs, undefined, i));
+  // A cost typed on a new deal is purchase's to give (an admin may): the own-IP standard cost is applied on its own
+  const mayCost = (ownIp: boolean) => lineFieldWhitelist({ role: actor.role, canEditDeal: true, isAssignedPresales: false, isAssignedPurchase: false, dealOpen: true, lineOwnIp: ownIp, openPresalesRequest: false, openPricingRequest: false }).has("cost");
+  const lines = (input.lines ?? []).map((l, i) => {
+    const line = resolveLine(l, refs, undefined, i);
+    if (l.unitPurchaseCost != null && !mayCost(line.ownIp)) throw new ValidationError("Purchase sets the cost; leave it empty.", { [`lines.${i}.unitPurchaseCost`]: "Purchase sets the cost." });
+    return line;
+  });
   const needsPresales = input.needsPresales ?? defaultNeedsPresales(lines.map((l) => l.subBusinessUnitId), [...refs.subs.values()]);
   const id = await db.$transaction((tx) => createDealInTx(tx, actor.id, { ...input, ownerId, accountId: account.id, needsPresales, lines }, requestId));
   return getDeal(actor, id);
@@ -513,6 +517,7 @@ export async function saveLines(actor: Actor, id: string, input: LinesPatchInput
         const next = resolveLine(u, refs, undefined, i);
         need(allowed(next.ownIp), "spec", "add lines");
         if (next.unitSalesPrice !== null) need(allowed(next.ownIp), "price", "set sales prices");
+        if (u.unitPurchaseCost != null) need(allowed(next.ownIp), "cost", "set purchase costs");
         const { ownIp: _o, ...data } = next;
         const created = await tx.dealLine.create({ data: { ...data, dealId: id, lineNo: nextNo++, ...deriveLine(next), updatedById: actor.id, costSetById: next.unitPurchaseCost ? actor.id : null, costSetAt: next.unitPurchaseCost ? new Date() : null } });
         await recordEvent(tx, { entityType: "deal_line", entityId: created.id, dealId: id, action: "CREATE", userId: actor.id, requestId, newValue: `Line ${created.lineNo}: ${created.description}` });

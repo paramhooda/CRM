@@ -119,7 +119,7 @@ or submitted BOQ). Either way the customer's requirement must be on file, as a d
 the engineer, a due date and the scope. Opening the deal starts it; presales edits the lines and submits it with a short
 summary, naming the buyer when third-party lines still need a cost (the pricing request is raised in the same step).
 Presales lands on the **lines grid** as the bill of quantities: every line a row (catalogue product or custom
-description, BU, Sub BU, OEM, quantity, unit, model, term, own-IP cost), rows added by hand or read out of a document,
+description, BU, Sub BU, OEM, quantity, unit, model, term; costs read-only), rows added by hand or read out of a document,
 edited in place with one Save for the whole bill, and never a price;
 while it is open the lines belong to presales (the assignee of the open request) and sales cannot change them or ask
 purchase. The deal's *presales owner* is the engineer on the latest request. Whether a deal needs presales is
@@ -127,17 +127,20 @@ suggested from the Sub BUs on its lines (each Sub BU has a *needs presales* flag
 changed by sales. "When I select no pre-sales required, it must not ask me to send to pre-sales."
 
 **Pricing request** (sales or presales → purchase). Raised on an open deal with a buyer, due date and notes, in any
-open stage (a re-quote in Negotiation is real), once the deal has at least one line with a third-party OEM. Purchase
-opens it and lands on the lines with only the cost cells open, enters the unit purchase cost on every line that is
-not own IP, by hand or read out of the vendors' quotations, saves, and completes it from the one next step the
-confirmation offers; while it is open nobody but an admin changes what is sold (sales may still set prices, presales
-still costs own-IP lines). Own-IP lines take the product's standard cost by default; presales may enter their cost.
-**One lines grid for every role; what a cell is depends on the server's whitelist, what the grid shows on the role,
-never on what happens to be editable**: a cell is an input when the viewer may change that group of fields on that
-line and plain text otherwise, so the assigned presales engineer sees the BOQ frozen (text cells, own-IP costs still
-open) while purchase is pricing and is never offered "Import vendor quotes" (the assigned buyer's tool, an admin may
-stand in); presales and purchase never see a price, a value or a margin; sales sees cost read-only, price, value and
-GM with the totals, and the catalogue list price pre-fills a new line's price. Presales sees purchase's costs
+open stage (a re-quote in Negotiation is real), once the deal has a line to cost (a third-party line, or any line
+still without a cost). Purchase opens it and lands on the lines with only the cost cells open, enters the unit
+purchase cost on every line that has none, by hand or read out of the vendors' quotations, saves, and completes it
+from the one next step the confirmation offers; while it is open nobody but an admin changes what is sold (sales
+may still set prices). **Costs are purchase's alone.** Nobody on the sales side enters one: not sales when creating a
+deal or adding a line (the server refuses it), not presales on the BOQ. An own-IP catalogue line (Progression, Neon
+Cloud: NOC, FMS, AMC, SOC…) arrives with the product's standard cost from the catalogue the moment it is added; a
+custom own-IP line, or a product with no standard cost, is costed by purchase like any other. An admin may set or
+change any cost. **One lines grid for every role; what a cell is depends on the server's whitelist, what the grid
+shows on the role, never on what happens to be editable**: a cell is an input when the viewer may change that
+group of fields on that line and plain text otherwise, so the assigned presales engineer sees the BOQ frozen (text
+cells) while purchase is pricing and is never offered "Import vendor quotes" (the assigned buyer's tool, an admin
+may stand in); presales and purchase never see a price, a value or a margin; sales sees cost read-only, price, value
+and GM with the totals, and the catalogue list price pre-fills a new line's price. Presales sees purchase's costs
 read-only. "Sales will add pricing per product after getting prices from Purchase."
 
 Only one presales request and one pricing request can be open on a deal at a time. Either can be cancelled or
@@ -248,7 +251,8 @@ line saying what is left to do. They do not see the funnel.
 Admins maintain: users and roles (and who reports to whom), business units, Sub BUs (with the *needs presales*
 flag), OEMs (with the *Own IP* flag), lead sources, segments, industries, loss reasons, document kinds, sales
 methods, the product catalogue (code, name, BU, Sub BU, OEM, unit, revenue model, default term, list price, standard
-cost, HSN/SAC), approval rules, the reporting line (who reports to whom; a team lead is a Sales Head) and the
+cost, HSN/SAC; the seed starts it with one or two products per Sub BU and never overwrites the admin's changes),
+approval rules, the reporting line (who reports to whom; a team lead is a Sales Head) and the
 variable-pay **target cards**. Lookup values are deactivated, never deleted, so history keeps its meaning. Changes show
 in dropdowns immediately.
 
@@ -278,7 +282,7 @@ Every permission is enforced on the server on every route; hiding a button is ne
 | Deals: read | all | team | own | assigned, technical view | assigned, technical view |
 | Deals: create, edit header, stage moves, prices | ✓ | team | own | – | – |
 | Lines: products, quantities, model, term | ✓ | team | own | assigned, while open | – |
-| Lines: purchase cost | ✓ | – | – | own-IP lines | assigned, all lines |
+| Lines: purchase cost | ✓ | – | – | – | assigned, every line |
 | Back a stage, reopen, delete | ✓ | team | own | – | – |
 | Restore | ✓ | – | – | – | – |
 | Presales / pricing requests | ✓ | team | own deals | submit (assignee, names the buyer) / raise pricing while assigned | complete (assignee) |

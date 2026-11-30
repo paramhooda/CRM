@@ -28,9 +28,9 @@ export function LinesPanel({ dealId, version, lines, viewer, lineEditable, open,
   const heading = !open
     ? { title: "Lines", note: "The deal is closed; the lines are read-only." }
     : viewer.role === "PRESALES"
-      ? { title: "Bill of quantities", note: frozen ? "Purchase is pricing these lines; they are frozen until pricing completes. Own-IP costs can still be set." : "What the customer buys: products from the catalogue or custom items. Edit in place and save once." }
+      ? { title: "Bill of quantities", note: frozen ? "Purchase is pricing these lines; they are frozen until pricing completes." : "What the customer buys: products from the catalogue or custom items. Edit in place and save once; purchase sets the costs." }
       : viewer.role === "PURCHASE"
-        ? { title: "Purchase costs", note: "The unit cost you can buy each third-party line at, by hand or read out of the vendors' quotations. Edit in place and save once." }
+        ? { title: "Purchase costs", note: "The unit cost you can buy each line at, by hand or read out of the vendors' quotations. Edit in place and save once." }
         : { title: "Lines", note: frozen ? "Purchase is pricing these lines; what is sold is frozen until they complete. Prices can still be set." : "What is being sold and at what price. Edit in place and save once; the value and margin follow." };
   return (
     <>
