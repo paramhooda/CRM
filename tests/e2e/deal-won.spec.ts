@@ -136,10 +136,10 @@ test("presales lands on the deal from My work (opening it starts the request), r
   await page.fill("#reason", "Sized with the customer: 2 servers, 12 months of compute");
   // two lines still need a cost, so submitting names the buyer and asks purchase in the same step
   await expect(page.getByRole("dialog").getByText(/2 lines still need a purchase cost/)).toBeVisible();
-  await pickSelect(page, "Buyer", "Meera Iyer");
+  await pickSelect(page, "Buyer", "Neeraj Julius");
   await page.getByRole("dialog").getByRole("button", { name: "Submit BOQ and ask purchase" }).click();
   await expect(page.getByText("BOQ submitted and sent to purchase")).toBeVisible();
-  await expect(headline(page)).toHaveText(/Waiting on purchase \(Meera Iyer\)/);
+  await expect(headline(page)).toHaveText(/Waiting on purchase \(Neeraj Julius\)/);
   // Handed over: no more editing for presales
   await page.getByRole("tab", { name: /Lines/ }).click();
   await expect(page.getByLabel(/for row 2$/)).toHaveCount(0);
@@ -152,7 +152,7 @@ test("sales sees purchase has the deal; purchase is told which lines to cost and
   // nothing on the rep: the deal is with purchase
   await expect(rep.page.locator("[data-slot=needs-you]").getByText(dealName)).toHaveCount(0);
   await go(rep.page, dealUrl);
-  await expect(headline(rep.page)).toHaveText("Waiting on purchase (Meera Iyer): enter the purchase cost on 2 lines and complete pricing");
+  await expect(headline(rep.page)).toHaveText("Waiting on purchase (Neeraj Julius): enter the purchase cost on 2 lines and complete pricing");
   // While purchase prices, sales can still price but not change what is sold: the same grid, quantity as text
   await rep.page.getByRole("tab", { name: /Lines/ }).click();
   await expect(rep.page.getByRole("button", { name: "Add row" })).toHaveCount(0);

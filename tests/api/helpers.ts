@@ -18,7 +18,7 @@ export const USERS = {
   rep2: "naresh.kumar@progression.com",
   presales: "rakesh.yadav@progression.com",
   presales2: "amit.rampal@progression.com",
-  purchase: "meera.iyer@progression.com",
+  purchase: "neeraj.julius@progression.com",
   purchase2: "deepak.verma@progression.com",
 } as const;
 export type UserKey = keyof typeof USERS;

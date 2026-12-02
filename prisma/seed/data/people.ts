@@ -49,7 +49,7 @@ export const PEOPLE: SeedPerson[] = [
   { fullName: "Ramraj Yadav", role: "PRESALES", title: "Presales Consultant" },
   { fullName: "Pabitra Mohapatra", role: "PRESALES", title: "Presales Consultant" },
   { fullName: "Sunil Kumar", role: "PRESALES", title: "Solution Architect" },
-  { fullName: "Meera Iyer", role: "PURCHASE", title: "Purchase Manager" },
+  { fullName: "Neeraj Julius", role: "PURCHASE", title: "Purchase Manager" },
   { fullName: "Deepak Verma", role: "PURCHASE", title: "Purchase Executive" },
 ];
 

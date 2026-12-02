@@ -23,7 +23,7 @@ beforeAll(async () => {
   [rep, head, presales, purchase, admin] = await Promise.all([as("rep"), as("salesHead"), as("presales"), as("purchase"), as("admin")]);
   const users = expectOk(await rep.get<Users>("/users")).rows;
   presalesId = users.find((u) => u.email === "rakesh.yadav@progression.com")!.id;
-  purchaseId = users.find((u) => u.email === "meera.iyer@progression.com")!.id;
+  purchaseId = users.find((u) => u.email === "neeraj.julius@progression.com")!.id;
   const products = expectOk(await rep.get<{ rows: Product[] }>("/products")).rows;
   laptop = products.find((p) => p.name.startsWith("Lenovo Business laptop, Core i5"))!;
   server = products.find((p) => p.name.startsWith("HPE 2U Rack"))!;
@@ -109,7 +109,7 @@ describe("stage moves", () => {
     d = expectOk(await rep.get<Deal>(`/deals/${d.id}`));
     expect(d.presalesRequests[0]!.status).toBe("SUBMITTED");
     expect(move(d, "ADVANCE")).toMatchObject({ enabled: false, reason: expect.stringMatching(/Purchase/) });
-    expect(d.next.headline).toMatch(/^Waiting on purchase \(Meera Iyer\): enter the purchase cost/);
+    expect(d.next.headline).toMatch(/^Waiting on purchase \(Neeraj Julius\): enter the purchase cost/);
     expect(d.lines[0]!.editable).toEqual(["price"]);
     // presales handed over: they still see the deal but no longer change it or ask purchase
     const after = expectOk(await presales.get<Deal>(`/deals/${d.id}`));
@@ -258,7 +258,7 @@ describe("stage moves", () => {
     d = expectOk(await rep.get<Deal>(`/deals/${d.id}`));
     expect(d.presalesRequests[0]!.status).toBe("SUBMITTED");
     expect(d.pricingRequests[0]).toMatchObject({ status: "REQUESTED", assignedToId: purchaseId });
-    expect(d.next.headline).toMatch(/^Waiting on purchase \(Meera Iyer\)/);
+    expect(d.next.headline).toMatch(/^Waiting on purchase \(Neeraj Julius\)/);
     // it shows up as the buyer's work, with the step and the due date, and in the owner's "waiting on team" view
     const mine = expectOk(await purchase.get<{ rows: { id: string; step: string; due: string | null }[]; count: number }>("/metrics/my-actions"));
     expect(mine.rows.find((r) => r.id === d.id)).toMatchObject({ step: expect.stringMatching(/purchase cost/), due: isoDate(3) });

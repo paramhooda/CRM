@@ -95,6 +95,37 @@ test("an account with live deals cannot be deleted; a deleted deal leaves the to
   await admin.context.close();
 });
 
+test("an admin sees the sales team as a tree and moves a person between team leads in place", async ({ browser }) => {
+  const admin = await signedIn(browser, "admin");
+  await go(admin.page, "/admin/team");
+  const tree = admin.page.getByRole("region", { name: "Sales team" });
+  // Vivek at the top, the two team leads under him, Bansi under Rakesh Pawar
+  await expect(tree.getByText("Vivek Malhotra")).toBeVisible();
+  const bansi = admin.page.getByLabel("Reports to for Bansi Dhar");
+  await expect(bansi).toContainText("Rakesh Pawar");
+  await expect(admin.page.getByLabel("Reports to for Rakesh Pawar")).toContainText("Vivek Malhotra");
+  // presales and purchase have no reporting line
+  await expect(admin.page.getByRole("region", { name: "Purchase" }).getByText("Neeraj Julius")).toBeVisible();
+  // move Bansi to Nitin Singh's team and back
+  await bansi.click();
+  await admin.page.getByRole("option", { name: "Nitin Singh" }).click();
+  await expect(admin.page.getByText("Bansi Dhar now reports to Nitin Singh")).toBeVisible();
+  await expect(admin.page.getByLabel("Reports to for Bansi Dhar")).toContainText("Nitin Singh");
+  await admin.page.getByLabel("Reports to for Bansi Dhar").click();
+  await admin.page.getByRole("option", { name: "Rakesh Pawar" }).click();
+  await expect(admin.page.getByText("Bansi Dhar now reports to Rakesh Pawar")).toBeVisible();
+  // a team lead cannot be put under their own report: the option is not offered
+  await admin.page.getByLabel("Reports to for Rakesh Pawar").click();
+  await expect(admin.page.getByRole("option", { name: "Rakesh Pawar" })).toHaveCount(0);
+  await admin.page.keyboard.press("Escape");
+  await admin.context.close();
+  // nobody else gets the page
+  const rep = await signedIn(browser, "rep");
+  await go(rep.page, "/admin/team");
+  await expect(rep.page).not.toHaveURL(/admin\/team/);
+  await rep.context.close();
+});
+
 test("an admin creates a user who must change the temporary password at first sign-in", async ({ browser, page }) => {
   const admin = await signedIn(browser, "admin");
   const email = `new.${uid()}@progression.com`;

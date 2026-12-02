@@ -15,7 +15,7 @@ const head = viewer({ role: "SALES_HEAD", isManager: true });
 const presales = viewer({ role: "PRESALES", canEdit: false, isAssignedPresales: true });
 const presalesDone = viewer({ role: "PRESALES", canEdit: false });
 const purchase = viewer({ role: "PURCHASE", canEdit: false, isAssignedPurchase: true });
-const people: People = { owner: "Rakesh Pawar", presales: "Rakesh Yadav", purchase: "Meera Iyer", presalesDue: "2026-11-21", pricingDue: "2026-11-25" };
+const people: People = { owner: "Rakesh Pawar", presales: "Rakesh Yadav", purchase: "Neeraj Julius", presalesDue: "2026-11-21", pricingDue: "2026-11-25" };
 const current = (f: DealFacts, v: Viewer) => nextActions(f, v, people).steps.find((s) => s.current);
 
 describe("the lines grid", () => {
@@ -106,7 +106,7 @@ describe("what's next", () => {
     expect(ownIpOnly.steps.map((s) => s.owner)).not.toContain("PRESALES");
     expect(current({ ...f, lineCount: 1, thirdPartyLines: 0, uncostedLines: 0, unpricedLines: 1 }, rep)).toMatchObject({ action: "SET_PRICES" }); // costed own IP: nothing for purchase
     const asked = { ...f, lineCount: 2, thirdPartyLines: 2, uncostedLines: 2, unpricedLines: 2, openPricingRequest: true, pricingRequest: "REQUESTED" as const };
-    expect(nextActions(asked, rep, people)).toMatchObject({ headline: "Waiting on purchase (Meera Iyer): enter the purchase cost on 2 lines and complete pricing", waitingOn: { party: "PURCHASE", due: "2026-11-25" } });
+    expect(nextActions(asked, rep, people)).toMatchObject({ headline: "Waiting on purchase (Neeraj Julius): enter the purchase cost on 2 lines and complete pricing", waitingOn: { party: "PURCHASE", due: "2026-11-25" } });
     expect(nextActions(asked, purchase, people).detail).toMatch(/not opened the deal yet/);
     expect(current({ ...asked, pricingRequest: "IN_PROGRESS" }, purchase)).toMatchObject({ action: "ENTER_COSTS", label: "Enter the purchase cost on 2 lines and complete pricing" });
     expect(current({ ...asked, pricingRequest: "IN_PROGRESS", uncostedLines: 0 }, purchase)).toMatchObject({ action: "COMPLETE_PRICING" });

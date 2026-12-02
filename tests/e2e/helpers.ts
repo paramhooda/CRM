@@ -9,7 +9,7 @@ export const USERS = {
   rep: { email: "bansi.dhar@progression.com", name: "Bansi Dhar", home: "/home" },
   rep2: { email: "naresh.kumar@progression.com", name: "Naresh Kumar", home: "/home" },
   presales: { email: "rakesh.yadav@progression.com", name: "Rakesh Yadav", home: "/needs-you" },
-  purchase: { email: "meera.iyer@progression.com", name: "Meera Iyer", home: "/needs-you" },
+  purchase: { email: "neeraj.julius@progression.com", name: "Neeraj Julius", home: "/needs-you" },
 } as const;
 export type UserKey = keyof typeof USERS;
 

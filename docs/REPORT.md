@@ -106,7 +106,7 @@ sets up under Settings (credentials write-only, "Test connection", "Sync now", a
 `billing` rule maps an invoice to rows per business unit with GM from purchase rates); until Zoho is live the cards
 estimate actuals from closed-won deals and say so, and a manager may type an actual. The sales hierarchy follows the
 owner's teams: Rakesh Pawar and Nitin Singh are team leads (Sales Heads) under Vivek, each seeing, reviewing,
-approving for and targeting exactly their team; admins move people under Users → Reports to. Home shows every sales
+approving for and targeting exactly their team; admins move people under Users → Reports to, or on the Team structure tree. Home shows every sales
 person their own card's numbers and leads their team's performance. Home itself was then reshaped on the owner's
 note: one row of five KPIs, immediately the target graphics (attainment meter with accelerator marks, GM by line,
 team attainment bars), then the charts.
@@ -137,6 +137,13 @@ seeds only an empty database (`--if-empty`), without demo data the people get a 
 (`SEED_PASSWORD`) and a forced change at first sign-in, Postgres is no longer published on the host (the
 developer override file does that locally), and `docs/UAT.md` is the runbook. Next.js moved to 16.4.6 for the
 published advisories against 16.4.3.
+
+**Team structure, tenth round**: the owner could not see the hierarchy anywhere, so Admin → **Team structure** draws
+it as a tree (`admin/team`): the sales heads at the top, each team nested under its lead with the team size, a
+"Reports to" select on every person that saves in place through the same user update the Users page uses (the
+server still refuses a loop or a manager who is not a Sales Head or Admin, and the select never offers someone's
+own report), sales people without a manager under "Not in a team", and presales and purchase listed without a
+line. The purchase manager is Neeraj Julius in the seed and the demo sign-ins.
 
 ## 2. Decisions and assumptions
 
@@ -248,7 +255,7 @@ npm run dev                     # http://localhost:3000
 ```
 
 Sign in as `vivek.malhotra@progression.com` (Sales Head), `rakesh.pawar@progression.com` (Sales),
-`rakesh.yadav@progression.com` (Presales), `meera.iyer@progression.com` (Purchase) or `admin@progression.com`.
+`rakesh.yadav@progression.com` (Presales), `neeraj.julius@progression.com` (Purchase) or `admin@progression.com`.
 
 Whole stack in Docker: `docker compose up --build` (set `SEED_DEMO_DATA=true` in `.env` for the demo data). Tests: `npm test`, `npm run test:api`, `npm run test:e2e` against a running seeded server,
 or `npm run test:all` for the full proof. A UAT or production server follows `docs/UAT.md` (reference data and the

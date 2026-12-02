@@ -46,7 +46,7 @@ test("presales and purchase see only their assigned deals, never prices, and nev
   await costLines(browser, assigned.id); // purchase's cost, so presales has one to read
   const unassigned = await createDeal(rep.page);
   const presalesUser = (await api<{ rows: { id: string; email: string }[] }>(rep.page, "GET", "/users")).rows.find((u) => u.email === "rakesh.yadav@progression.com")!;
-  const buyer = (await api<{ rows: { id: string; email: string }[] }>(rep.page, "GET", "/users")).rows.find((u) => u.email === "meera.iyer@progression.com")!;
+  const buyer = (await api<{ rows: { id: string; email: string }[] }>(rep.page, "GET", "/users")).rows.find((u) => u.email === "neeraj.julius@progression.com")!;
   const po = L.documentKinds.find((k) => k.name === "Customer PO")!;
   const proposal = L.documentKinds.find((k) => k.name === "Solution document")!;
   const rfp = L.documentKinds.find((k) => k.name === "Customer RFP")!;

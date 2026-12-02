@@ -97,7 +97,7 @@ real state (target met, overdue).
   value and legend table), `Heatmap` (weekday × hour in one blue scale), `BarChartCard` (horizontal lists).
 - Tabs: `LineTabs` (navigating) and `TabBar`/`Tab` (in-page) draw a 2px rule under the active tab.
 - "What's next" (`deals/[id]/next-panel.tsx`): a white card under the stage path with an uppercase caption, an 18px
-  headline that addresses the reader ("Your next step: …" / "Waiting on purchase (Meera Iyer): …"), the due date
+  headline that addresses the reader ("Your next step: …" / "Waiting on purchase (Neeraj Julius): …"), the due date
   in muted or `--destructive` when overdue, the step list in a three-column grid (done steps struck through in
   `--muted-foreground` with a `--success` tick, the current step on `--selected`, later steps grey with the owner
   in small text) and one primary button for the current step on the right, with its reason in small muted text

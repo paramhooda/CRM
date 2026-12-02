@@ -252,7 +252,9 @@ Admins maintain: users and roles (and who reports to whom), business units, Sub 
 flag), OEMs (with the *Own IP* flag), lead sources, segments, industries, loss reasons, document kinds, sales
 methods, the product catalogue (code, name, BU, Sub BU, OEM, unit, revenue model, default term, list price, standard
 cost, HSN/SAC; the seed starts it with one or two products per Sub BU and never overwrites the admin's changes),
-approval rules, the reporting line (who reports to whom; a team lead is a Sales Head) and the
+approval rules, the reporting line (who reports to whom; a team lead is a Sales Head: edited per person under
+Users, or as a whole on the **Team structure** page, a tree of the sales heads and their teams with each person's
+"Reports to" changed in place, presales and purchase listed without a line) and the
 variable-pay **target cards**. Lookup values are deactivated, never deleted, so history keeps its meaning. Changes show
 in dropdowns immediately.
 

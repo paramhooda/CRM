@@ -45,8 +45,9 @@ Every person in the hierarchy exists already (`prisma/seed/data/people.ts`: the 
 and their teams, presales and purchase), each with the temporary password and a forced change at first sign-in.
 
 1. Sign in as `admin@progression.com` with the temporary password; the app asks for a new one.
-2. Admin → Users: deactivate anyone who should not have access, fix titles and "Reports to", add people who are
-   missing (New user sets a temporary password and the same forced change).
+2. Admin → Users: deactivate anyone who should not have access, fix names and titles, add people who are
+   missing (New user sets a temporary password and the same forced change). Admin → Team structure shows the
+   sales heads and their teams as a tree; change who a person reports to there.
 3. Admin → Master data: the lookups and the catalogue are the owner's to extend and reprice. Own-IP products
    carry a standard cost; purchase costs everything else.
 4. Tell each tester their email and the temporary password. Ten wrong passwords lock an account for 15 minutes;

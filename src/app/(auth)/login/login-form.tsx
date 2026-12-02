@@ -16,7 +16,7 @@ export const DEMO_LOGINS = [
   { role: "Team lead", name: "Rakesh Pawar", email: "rakesh.pawar@progression.com", blurb: "Own team's pipeline, reviews and targets" },
   { role: "Sales", name: "Bansi Dhar", email: "bansi.dhar@progression.com", blurb: "Own accounts, deals and leads" },
   { role: "Presales", name: "Rakesh Yadav", email: "rakesh.yadav@progression.com", blurb: "BOQ requests and lines, no prices" },
-  { role: "Purchase", name: "Meera Iyer", email: "meera.iyer@progression.com", blurb: "Pricing requests and costs" },
+  { role: "Purchase", name: "Neeraj Julius", email: "neeraj.julius@progression.com", blurb: "Pricing requests and costs" },
 ] as const;
 const DEMO_PASSWORD = "Progression@123";
 
