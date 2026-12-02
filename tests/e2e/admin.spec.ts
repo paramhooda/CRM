@@ -100,7 +100,7 @@ test("an admin sees the sales team as a tree and moves a person between team lea
   await go(admin.page, "/admin/team");
   const tree = admin.page.getByRole("region", { name: "Sales team" });
   // Vivek at the top, the two team leads under him, Bansi under Rakesh Pawar
-  await expect(tree.getByText("Vivek Malhotra")).toBeVisible();
+  await expect(tree.locator("[data-slot=team-node]").filter({ hasText: "Vice President - Sales" })).toContainText("Vivek Malhotra");
   const bansi = admin.page.getByLabel("Reports to for Bansi Dhar");
   await expect(bansi).toContainText("Rakesh Pawar");
   await expect(admin.page.getByLabel("Reports to for Rakesh Pawar")).toContainText("Vivek Malhotra");
