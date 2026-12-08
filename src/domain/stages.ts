@@ -44,10 +44,12 @@ export type DealFacts = {
   lineCount: number;
   /** Lines without a sales price */
   unpricedLines: number;
-  /** Lines without a purchase cost: what purchase is asked to cost (own-IP catalogue lines carry the standard cost) */
+  /** Lines without a purchase cost, own IP or not */
   uncostedLines: number;
-  /** Lines whose OEM is not own IP: a re-quote is real while any exist */
+  /** Lines whose OEM is not own IP: the ones purchase costs */
   thirdPartyLines: number;
+  /** Third-party lines still without a cost: purchase's work; the rest of `uncostedLines` is presales' (own IP) */
+  uncostedThirdPartyLines: number;
   /** Documents presales may see (kinds not restricted to sales): the customer's requirement travels with the hand-over */
   presalesDocuments: number;
   /** Status of the latest request of each kind, or null when none was ever raised */

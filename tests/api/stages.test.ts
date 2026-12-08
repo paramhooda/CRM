@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { Client, as, costLines, expectError, expectOk, isoDate, uniq, uploadDoc } from "./helpers";
+import { Client, as, costLines, expectError, expectOk, isoDate, line, uniq, uploadDoc } from "./helpers";
 
 type Move = { action: string; enabled: boolean; reason?: string; toStage: string; needsPresalesRequest?: boolean; needsPo?: boolean; needsDocument?: boolean };
 type Line = { id: string; lineNo: number; unitSalesPrice: string | null; unitPurchaseCost: string | null; editable: string[]; oem: { isOwnIp: boolean } };
@@ -7,12 +7,11 @@ type Next = { headline: string; waitingOn?: { party: string; name: string | null
 type Ability = { enabled: boolean; reason: string | null };
 type Deal = { id: string; version: number; stage: string; needsPresales: boolean; moves: Move[]; lines: Line[]; presalesOwnerId: string | null; presalesRequests: Req[]; pricingRequests: Req[]; heldFromStage: string | null; holdReason: string | null; lossReason: { name: string } | null; expectedGmPct: string | null; approvalState: string; next: Next; requestAbility: { presales: Ability; pricing: Ability }; canUpload: boolean; lineEditable: { thirdParty: string[]; ownIp: string[] }; viewer: { role: string; isAssignedPresales: boolean; isAssignedPurchase: boolean } };
 type Req = { id: string; status: string; assignedToId: string; dueDate: string; overdue?: boolean; deal?: { code: string } };
-type Product = { id: string; name: string; oem: { isOwnIp: boolean } };
 type Users = { rows: { id: string; email: string }[] };
 
 let rep: Client, head: Client, presales: Client, purchase: Client, admin: Client;
 let accountId: string, contactId: string;
-let laptop: Product, server: Product, noc: Product;
+let laptop: Record<string, unknown>, server: Record<string, unknown>, noc: Record<string, unknown>;
 let presalesId: string, purchaseId: string;
 let lossReasons: { id: string; name: string; appliesTo: string }[];
 
@@ -24,10 +23,9 @@ beforeAll(async () => {
   const users = expectOk(await rep.get<Users>("/users")).rows;
   presalesId = users.find((u) => u.email === "rakesh.yadav@progression.com")!.id;
   purchaseId = users.find((u) => u.email === "neeraj.julius@progression.com")!.id;
-  const products = expectOk(await rep.get<{ rows: Product[] }>("/products")).rows;
-  laptop = products.find((p) => p.name.startsWith("Lenovo Business laptop, Core i5"))!;
-  server = products.find((p) => p.name.startsWith("HPE 2U Rack"))!;
-  noc = products.find((p) => p.name.includes("NOC monitoring"))!;
+  laptop = await line(rep, "IT Infrastructure", "Laptop", "Lenovo", "Lenovo Business laptop, Core i5");
+  server = await line(rep, "IT Infrastructure", "Server", "HPE", "HPE 2U Rack Server, 2x Xeon Gold, 512 GB");
+  noc = await line(rep, "Cloud", "NOC", "Progression", "24x7 NOC monitoring, per device", { unit: "Devices" });
   accountId = expectOk(await rep.post<{ id: string }>("/accounts", { name: uniq("Stages Co") })).id;
   contactId = expectOk(await rep.post<{ id: string }>("/contacts", { accountId, firstName: "Kavita", lastName: "Rao" })).id;
   lossReasons = expectOk(await rep.get<{ lossReasons: typeof lossReasons }>("/lookups")).lossReasons;
@@ -35,7 +33,7 @@ beforeAll(async () => {
 
 describe("stage moves", () => {
   it("Qualified → BOQ raises the presales request; presales refines lines and submits; purchase prices; sales prices and advances", async () => {
-    let d = expectOk(await rep.post<Deal>("/deals", { name: uniq("Solution deal"), accountId, expectedCloseDate: isoDate(60), lines: [{ productId: server.id, quantity: 2 }, { productId: noc.id, quantity: 10, revenueModel: "ARR", termMonths: 12 }] }));
+    let d = expectOk(await rep.post<Deal>("/deals", { name: uniq("Solution deal"), accountId, expectedCloseDate: isoDate(60), lines: [{ ...server, quantity: 2 }, { ...noc, quantity: 10, revenueModel: "ARR", termMonths: 12 }] }));
     expect(d.needsPresales).toBe(true);
     // no contact yet: Advance is offered but disabled, with the reason
     expect(move(d, "ADVANCE")).toMatchObject({ enabled: false, reason: expect.stringMatching(/contact/) });
@@ -79,32 +77,36 @@ describe("stage moves", () => {
     expect(pv.requestAbility.pricing.enabled).toBe(true);
     expect(pv.canUpload).toBe(true);
     expect(pv.lines[0]!.editable).toEqual(["spec", "delete"]);
-    expect(pv.lines[1]!.editable).toEqual(["spec", "delete"]); // own IP or not, presales never costs a line
-    expect(pv.lines[1]!.unitPurchaseCost).not.toBeNull(); // the NOC product arrived at its standard cost
+    expect(pv.lines[1]!.editable).toEqual(["spec", "delete", "cost"]); // own IP: presales costs it from the configuration they size
+    expect(pv.lines[1]!.unitPurchaseCost).toBeNull();
     expectError(await presales.patch(`/deals/${d.id}/lines`, { version: pv.version, upserts: [{ id: pv.lines[0]!.id, unitSalesPrice: "1" }] }), 403);
     expectError(await purchase.get(`/deals/${d.id}`), 404); // no pricing request yet
     expectError(await rep.patch(`/presales-requests/${req.id}`, { action: "START" }), 403);
     expectError(await presales.patch(`/presales-requests/${req.id}`, { action: "SUBMIT" }), 400); // summary
     expectOk(await presales.patch(`/presales-requests/${req.id}`, { action: "START" }));
-    const pv2 = expectOk(await presales.patch<Deal>(`/deals/${d.id}/lines`, { version: pv.version, upserts: [{ id: pv.lines[0]!.id, quantity: 3 }, { productId: laptop.id, quantity: 4 }] }));
+    const pv2 = expectOk(await presales.patch<Deal>(`/deals/${d.id}/lines`, { version: pv.version, upserts: [{ id: pv.lines[0]!.id, quantity: 3 }, { ...laptop, quantity: 4 }] }));
     expect(pv2.lines.length).toBe(3);
     // presales asks purchase for pricing
     expectError(await presales.post(`/deals/${d.id}/pricing-requests`, { assignedToId: presalesId, dueDate: isoDate(5) }), 400);
     const pr = expectOk(await presales.post<Req>(`/deals/${d.id}/pricing-requests`, { assignedToId: purchaseId, dueDate: isoDate(5), notes: "Best price for HPE" }));
-    // while purchase prices the lines, what is sold is frozen (sales prices still move)
+    // while purchase prices the lines, what is sold is frozen (own-IP costs and sales prices still move)
     const pv3 = expectOk(await presales.get<Deal>(`/deals/${d.id}`));
     expect(pv3.lines[0]!.editable).toEqual([]);
     expectError(await presales.patch(`/deals/${d.id}/lines`, { version: pv3.version, upserts: [{ id: pv3.lines[0]!.id, quantity: 7 }] }), 403);
     // the page picks presales' workspace from who they are, not from the whitelist: still the BOQ, never purchase's cost grid
     expect(pv3.viewer).toMatchObject({ role: "PRESALES", isAssignedPresales: true, isAssignedPurchase: false });
-    expect(pv3.lineEditable).toEqual({ thirdParty: [], ownIp: [] });
+    expect(pv3.lineEditable).toEqual({ thirdParty: [], ownIp: ["cost"] });
     expectError(await presales.patch(`/deals/${d.id}/lines`, { version: pv3.version, upserts: [{ id: pv3.lines[0]!.id, unitPurchaseCost: "1" }] }), 403); // a third-party cost is purchase's
     const quotes = new FormData();
     quotes.set("kind", "prices");
     quotes.append("files", new File(["Item,Price\nHPE,1"], "quote.csv", { type: "text/csv" }));
     expectError(await presales.post(`/deals/${d.id}/ai/extract`, undefined, { raw: quotes }), 403); // and so is reading vendor quotes
-    expectError(await presales.patch(`/deals/${d.id}/lines`, { version: pv3.version, upserts: [{ id: pv3.lines[1]!.id, unitPurchaseCost: "900" }] }), 403); // and so is an own-IP cost
     expect(expectOk(await purchase.get<Deal>(`/deals/${d.id}`)).viewer).toMatchObject({ role: "PURCHASE", isAssignedPurchase: true });
+    // the own-IP line must be costed by presales before the BOQ goes out; purchase never touches it
+    expectError(await presales.patch(`/presales-requests/${req.id}`, { action: "SUBMIT", summary: "Three hosts, four laptops, NOC on 10 devices" }), 409, "LINES_UNCOSTED");
+    expectError(await purchase.patch(`/deals/${d.id}/lines`, { version: pv3.version, upserts: [{ id: pv3.lines[1]!.id, unitPurchaseCost: "1" }] }), 403);
+    const pv4 = expectOk(await presales.patch<Deal>(`/deals/${d.id}/lines`, { version: pv3.version, upserts: [{ id: pv3.lines[1]!.id, unitPurchaseCost: "900" }] }));
+    expect(pv4.lines[1]!.unitPurchaseCost).toBe("900");
     expectOk(await presales.patch(`/presales-requests/${req.id}`, { action: "SUBMIT", summary: "Three hosts, four laptops, NOC on 10 devices" }));
     d = expectOk(await rep.get<Deal>(`/deals/${d.id}`));
     expect(d.presalesRequests[0]!.status).toBe("SUBMITTED");
@@ -117,13 +119,13 @@ describe("stage moves", () => {
     expect(after.requestAbility.pricing.enabled).toBe(false);
     expect(after.canUpload).toBe(false);
 
-    // purchase: sees the deal, costs every line without one, can't see or set prices
+    // purchase: sees the deal, costs every third-party line, never an own-IP one, can't see or set prices
     const bv = expectOk(await purchase.get<Deal>(`/deals/${d.id}`));
     expect(bv).not.toHaveProperty("dealValue");
-    expect(bv.lines.every((l) => l.editable.join() === "cost")).toBe(true);
+    expect(bv.lines.map((l) => l.editable.join())).toEqual(["cost", "", "cost"]);
     expectError(await purchase.patch(`/deals/${d.id}/lines`, { version: bv.version, upserts: [{ id: bv.lines[0]!.id, quantity: 5 }] }), 403);
     expectError(await purchase.patch(`/pricing-requests/${pr.id}`, { action: "COMPLETE" }), 409, "LINES_UNCOSTED");
-    const costed = expectOk(await purchase.patch<Deal>(`/deals/${d.id}/lines`, { version: bv.version, upserts: bv.lines.filter((l) => l.unitPurchaseCost === null).map((l) => ({ id: l.id, unitPurchaseCost: l.id === bv.lines[0]!.id ? "900000" : "60000" })) }));
+    const costed = expectOk(await purchase.patch<Deal>(`/deals/${d.id}/lines`, { version: bv.version, upserts: bv.lines.filter((l) => !l.oem.isOwnIp).map((l) => ({ id: l.id, unitPurchaseCost: l.id === bv.lines[0]!.id ? "900000" : "60000" })) }));
     expect(costed.lines.every((l) => l.unitPurchaseCost !== null)).toBe(true);
     expectOk(await purchase.patch(`/pricing-requests/${pr.id}`, { action: "START" }));
     expectOk(await purchase.patch(`/pricing-requests/${pr.id}`, { action: "COMPLETE", completionNotes: "Ingram, valid 30 days" }));
@@ -157,7 +159,7 @@ describe("stage moves", () => {
   });
 
   it("a resale deal skips BOQ; Skip BOQ from inside BOQ turns a deal into a resale deal", async () => {
-    let d = await costLines(expectOk(await rep.post<Deal>("/deals", { name: uniq("Laptops"), accountId, primaryContactId: contactId, expectedCloseDate: isoDate(30), lines: [{ productId: laptop.id, quantity: 20, unitSalesPrice: "70000" }] })));
+    let d = await costLines(expectOk(await rep.post<Deal>("/deals", { name: uniq("Laptops"), accountId, primaryContactId: contactId, expectedCloseDate: isoDate(30), lines: [{ ...laptop, quantity: 20, unitSalesPrice: "70000" }] })));
     expect(d.needsPresales).toBe(false);
     expect(move(d, "ADVANCE")).toMatchObject({ toStage: "PROPOSAL_SUBMITTED", enabled: true });
     expect(move(d, "SKIP_BOQ")).toBeUndefined();
@@ -173,7 +175,7 @@ describe("stage moves", () => {
   });
 
   it("Hold needs a reason and resumes where it was; Lost needs a matching reason; a manager reopens", async () => {
-    let d = await costLines(expectOk(await rep.post<Deal>("/deals", { name: uniq("Hold deal"), accountId, primaryContactId: contactId, expectedCloseDate: isoDate(30), lines: [{ productId: laptop.id, quantity: 1, unitSalesPrice: "70000" }] })));
+    let d = await costLines(expectOk(await rep.post<Deal>("/deals", { name: uniq("Hold deal"), accountId, primaryContactId: contactId, expectedCloseDate: isoDate(30), lines: [{ ...laptop, quantity: 1, unitSalesPrice: "70000" }] })));
     d = expectOk(await stage(rep, d, { action: "ADVANCE" }));
     expectError(await stage(rep, d, { action: "HOLD" }), 400);
     d = expectOk(await stage(rep, d, { action: "HOLD", reason: "Budget review in Q4" }));
@@ -202,7 +204,7 @@ describe("stage moves", () => {
   });
 
   it("Back is for the owner and their managers, one step at a time, with a reason", async () => {
-    let d = await costLines(expectOk(await rep.post<Deal>("/deals", { name: uniq("Back deal"), accountId, primaryContactId: contactId, expectedCloseDate: isoDate(30), lines: [{ productId: laptop.id, quantity: 1, unitSalesPrice: "70000" }] })));
+    let d = await costLines(expectOk(await rep.post<Deal>("/deals", { name: uniq("Back deal"), accountId, primaryContactId: contactId, expectedCloseDate: isoDate(30), lines: [{ ...laptop, quantity: 1, unitSalesPrice: "70000" }] })));
     d = expectOk(await stage(rep, d, { action: "ADVANCE" }));
     d = expectOk(await stage(rep, d, { action: "ADVANCE" }));
     expect(d.stage).toBe("NEGOTIATION");
@@ -221,9 +223,9 @@ describe("stage moves", () => {
     let d = expectOk(await rep.post<Deal>("/deals", { name: uniq("Empty deal"), accountId, primaryContactId: contactId, expectedCloseDate: isoDate(30), needsPresales: false }));
     expect(d.requestAbility.pricing).toMatchObject({ enabled: false, reason: expect.stringMatching(/Add the lines/) });
     expectError(await rep.post(`/deals/${d.id}/pricing-requests`, { assignedToId: purchaseId, dueDate: isoDate(5) }), 409, "NO_LINES");
-    d = expectOk(await rep.patch<Deal>(`/deals/${d.id}/lines`, { version: d.version, upserts: [{ productId: noc.id, quantity: 5, revenueModel: "ARR", termMonths: 12 }], deleteIds: [] }));
+    d = expectOk(await rep.patch<Deal>(`/deals/${d.id}/lines`, { version: d.version, upserts: [{ ...noc, quantity: 5, revenueModel: "ARR", termMonths: 12 }], deleteIds: [] }));
     expectError(await rep.post(`/deals/${d.id}/pricing-requests`, { assignedToId: purchaseId, dueDate: isoDate(5) }), 409, "NO_THIRD_PARTY_LINES");
-    d = expectOk(await rep.patch<Deal>(`/deals/${d.id}/lines`, { version: d.version, upserts: [{ productId: laptop.id, quantity: 5 }], deleteIds: [] }));
+    d = expectOk(await rep.patch<Deal>(`/deals/${d.id}/lines`, { version: d.version, upserts: [{ ...laptop, quantity: 5 }], deleteIds: [] }));
     const pr = expectOk(await rep.post<Req>(`/deals/${d.id}/pricing-requests`, { assignedToId: purchaseId, dueDate: isoDate(5) }));
     d = expectOk(await rep.get<Deal>(`/deals/${d.id}`));
     // the assigned buyer sees the deal but never gets a brief (it carries prices); nobody gets one without a key
@@ -243,7 +245,7 @@ describe("stage moves", () => {
   });
 
   it("submitting a BOQ with uncosted third-party lines hands the deal to purchase; opening the deal starts the request", async () => {
-    let d = expectOk(await rep.post<Deal>("/deals", { name: uniq("Handoff deal"), accountId, primaryContactId: contactId, expectedCloseDate: isoDate(30), lines: [{ productId: server.id, quantity: 1 }] }));
+    let d = expectOk(await rep.post<Deal>("/deals", { name: uniq("Handoff deal"), accountId, primaryContactId: contactId, expectedCloseDate: isoDate(30), lines: [{ ...server, quantity: 1 }] }));
     expectOk(await uploadDoc(rep, d.id, "Customer RFP"));
     d = expectOk(await rep.get<Deal>(`/deals/${d.id}`));
     d = expectOk(await stage(rep, d, { action: "ADVANCE", presalesAssigneeId: presalesId, presalesDueDate: isoDate(4), presalesScope: "Spec it" }));
@@ -271,7 +273,7 @@ describe("stage moves", () => {
   });
 
   it("request lifecycle: cancel, reassign, re-request in BOQ, overdue flag, and the queues each role sees", async () => {
-    let d = expectOk(await rep.post<Deal>("/deals", { name: uniq("Requests deal"), accountId, primaryContactId: contactId, expectedCloseDate: isoDate(30), lines: [{ productId: server.id, quantity: 1 }] }));
+    let d = expectOk(await rep.post<Deal>("/deals", { name: uniq("Requests deal"), accountId, primaryContactId: contactId, expectedCloseDate: isoDate(30), lines: [{ ...server, quantity: 1 }] }));
     expectOk(await uploadDoc(rep, d.id, "SoW"));
     d = expectOk(await rep.get<Deal>(`/deals/${d.id}`));
     d = expectOk(await stage(rep, d, { action: "ADVANCE", presalesAssigneeId: presalesId, presalesDueDate: isoDate(0), presalesScope: "Size it" }));

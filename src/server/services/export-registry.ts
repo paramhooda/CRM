@@ -54,7 +54,7 @@ registerExport("deal-lines", async (actor, q) => {
   const sales = !isSupportRole(actor.role);
   const rows = await db.dealLine.findMany({
     where: { deal: where },
-    include: { deal: { select: { code: true, name: true, stage: true, account: { select: { name: true } }, owner: { select: { fullName: true } } } }, product: { select: { code: true } }, businessUnit: { select: { name: true } }, subBusinessUnit: { select: { name: true } }, oem: { select: { name: true } }, salesMethod: { select: { name: true } } },
+    include: { deal: { select: { code: true, name: true, stage: true, account: { select: { name: true } }, owner: { select: { fullName: true } } } }, businessUnit: { select: { name: true } }, subBusinessUnit: { select: { name: true } }, oem: { select: { name: true } }, salesMethod: { select: { name: true } } },
     orderBy: [{ deal: { code: "asc" } }, { lineNo: "asc" }],
     take: 20_000,
   });
@@ -66,7 +66,6 @@ registerExport("deal-lines", async (actor, q) => {
     { header: "Owner", value: (r) => r.deal.owner.fullName },
     { header: "Stage", value: (r) => STAGE_META[r.deal.stage].label },
     { header: "Line", value: (r) => r.lineNo },
-    { header: "Product code", value: (r) => r.product?.code },
     { header: "Description", value: (r) => r.description },
     { header: "Business unit", value: (r) => r.businessUnit.name },
     { header: "Sub BU", value: (r) => r.subBusinessUnit.name },

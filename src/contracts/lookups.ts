@@ -37,19 +37,3 @@ export const lookupExtras: Record<LookupType, z.ZodObject<z.ZodRawShape>> = {
 
 export const createLookupSchema = (type: LookupType) => z.object(base).extend(lookupExtras[type].shape);
 export const updateLookupSchema = (type: LookupType) => z.object({ ...base, name: base.name.optional() }).extend(lookupExtras[type].shape);
-
-export const productSchema = z.object({
-  name: trimmed(160, 2),
-  businessUnitId: z.string().uuid(),
-  subBusinessUnitId: z.string().uuid(),
-  oemId: z.string().uuid(),
-  unit: trimmed(20, 1).default("Nos"),
-  revenueModel: z.enum(["ONE_TIME", "ARR"]).default("ONE_TIME"),
-  defaultTermMonths: z.number().int().min(1).max(120).nullable().optional(),
-  listPrice: z.union([z.number(), z.string()]).transform(String).pipe(z.string().regex(/^\d+(\.\d{1,2})?$/)).nullable().optional(),
-  standardCost: z.union([z.number(), z.string()]).transform(String).pipe(z.string().regex(/^\d+(\.\d{1,2})?$/)).nullable().optional(),
-  hsnSac: z.string().trim().max(10).nullable().optional(),
-  isActive: z.boolean().optional(),
-});
-export type ProductInput = z.infer<typeof productSchema>;
-export const productPatchSchema = productSchema.partial();

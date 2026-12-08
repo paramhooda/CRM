@@ -29,10 +29,11 @@ type Ability = { enabled: boolean; reason: string | null };
 const OPEN = ["REQUESTED", "IN_PROGRESS"];
 
 /** Why the assignee can't finish yet, or null. Mirrors the server's SUBMIT/COMPLETE checks so the button says so up front. */
-export function finishBlocker(kind: Kind, facts: Pick<DealFacts, "stage" | "lineCount" | "uncostedLines">): string | null {
+export function finishBlocker(kind: Kind, facts: Pick<DealFacts, "stage" | "lineCount" | "uncostedLines" | "uncostedThirdPartyLines">): string | null {
   if (facts.stage === "HOLD") return "The deal is on hold.";
-  if (kind === "presales") return facts.lineCount === 0 ? "Add at least one line first." : null;
-  return facts.uncostedLines > 0 ? `Enter the purchase cost on ${facts.uncostedLines === 1 ? "the remaining line" : `${facts.uncostedLines} lines`} first.` : null;
+  const ownIp = facts.uncostedLines - facts.uncostedThirdPartyLines;
+  if (kind === "presales") return facts.lineCount === 0 ? "Add at least one line first." : ownIp > 0 ? `Enter the cost on ${ownIp === 1 ? "the own-IP line" : `${ownIp} own-IP lines`} first.` : null;
+  return facts.uncostedThirdPartyLines > 0 ? `Enter the purchase cost on ${facts.uncostedThirdPartyLines === 1 ? "the remaining line" : `${facts.uncostedThirdPartyLines} lines`} first.` : null;
 }
 
 /** The deal's hand-overs on Overview: status, who, by when, what for. Raising and finishing are the panel's steps; the rare reassign or cancel sits in the card's own menu. */
@@ -105,9 +106,9 @@ function RequestCard({ kind, title, rows, people, ability, canEdit }: { kind: Ki
  * Submit BOQ (summary) or Complete pricing (notes). Submitting a BOQ that still has uncosted third-party lines
  * names the buyer, so purchase has something due the moment presales is done. The textarea keeps the id `reason`.
  */
-export function FinishRequestDialog({ kind, dealId, requestId, facts, purchasePeople, lastBuyerId, onClose }: { kind: Kind; dealId: string; requestId: string; facts: Pick<DealFacts, "uncostedLines" | "openPricingRequest">; purchasePeople: Person[]; lastBuyerId: string | null; onClose: () => void }) {
+export function FinishRequestDialog({ kind, dealId, requestId, facts, purchasePeople, lastBuyerId, onClose }: { kind: Kind; dealId: string; requestId: string; facts: Pick<DealFacts, "uncostedThirdPartyLines" | "openPricingRequest">; purchasePeople: Person[]; lastBuyerId: string | null; onClose: () => void }) {
   const router = useRouter();
-  const needsBuyer = kind === "presales" && facts.uncostedLines > 0 && !facts.openPricingRequest;
+  const needsBuyer = kind === "presales" && facts.uncostedThirdPartyLines > 0 && !facts.openPricingRequest;
   const [defaultDue] = useState(() => isoDay(new Date(Date.now() + 3 * 86_400_000)));
   const f = useForm({ text: "", pricingAssigneeId: (lastBuyerId && purchasePeople.some((p) => p.id === lastBuyerId) ? lastBuyerId : purchasePeople[0]?.id ?? null) as string | null, pricingDueDate: defaultDue, pricingNotes: "" });
   const finishLabel = kind === "presales" ? "Submit BOQ" : "Complete pricing";
@@ -141,7 +142,7 @@ export function FinishRequestDialog({ kind, dealId, requestId, facts, purchasePe
           {kind === "presales" && <AiDraftButton dealId={dealId} kind="boq_summary" onDraft={(t) => f.set("text", t)} />}
           {needsBuyer && (
             <div className="flex flex-col gap-4 rounded-lg border border-border bg-background p-3">
-              <p className="text-xs text-muted-foreground">{facts.uncostedLines} line{facts.uncostedLines === 1 ? "" : "s"} still need{facts.uncostedLines === 1 ? "s" : ""} a purchase cost. Purchase is asked as you submit.</p>
+              <p className="text-xs text-muted-foreground">{facts.uncostedThirdPartyLines} third-party line{facts.uncostedThirdPartyLines === 1 ? "" : "s"} still need{facts.uncostedThirdPartyLines === 1 ? "s" : ""} a purchase cost. Purchase is asked as you submit.</p>
               <Field label="Buyer" htmlFor="fin-buyer" error={f.errors.pricingAssigneeId} required><OptionSelect id="fin-buyer" value={f.values.pricingAssigneeId} onChange={(v) => f.set("pricingAssigneeId", v)} options={purchasePeople.map((p) => ({ id: p.id, name: p.fullName }))} invalid={!!f.errors.pricingAssigneeId} /></Field>
               <Field label="Prices due" htmlFor="fin-due" error={f.errors.pricingDueDate} required><Input id="fin-due" type="date" value={f.values.pricingDueDate} onChange={(e) => f.set("pricingDueDate", e.target.value)} /></Field>
               <Field label="Note for purchase" htmlFor="fin-notes" error={f.errors.pricingNotes}><Input id="fin-notes" value={f.values.pricingNotes} onChange={(e) => f.set("pricingNotes", e.target.value)} placeholder="Optional" /></Field>

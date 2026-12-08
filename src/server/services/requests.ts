@@ -105,10 +105,11 @@ export async function actOnRequest(actor: Actor, kind: Kind, id: string, input: 
       if (kind === "presales") {
         if (!input.summary) throw new ValidationError("Add a short summary of the BOQ.", { summary: "Required." });
         if (deal.lines.length === 0) throw new Conflict("Add the lines before submitting the BOQ.", "NO_LINES");
-        // Submitting hands the BOQ to purchase when lines still need a cost: the buyer is named here
+        // Own-IP costs are presales' own job, done before the hand-over; third-party lines go to purchase, whose buyer is named here
         const facts = dealFacts(deal, approvalStateFor(deal, await activeRules()));
         const viewer = await viewerFor(actor, deal);
-        if (facts.uncostedLines > 0 && !facts.openPricingRequest && requestBlockers("pricing", facts, viewer).length === 0) {
+        if (facts.uncostedLines > facts.uncostedThirdPartyLines) { const missing = deal.lines.filter((l) => l.oem.isOwnIp && l.unitPurchaseCost === null).map((l) => l.lineNo); throw new Conflict(`Enter the cost on own-IP line${missing.length > 1 ? "s" : ""} ${missing.join(", ")} first.`, "LINES_UNCOSTED"); }
+        if (facts.uncostedThirdPartyLines > 0 && !facts.openPricingRequest && requestBlockers("pricing", facts, viewer).length === 0) {
           if (!input.pricingAssigneeId) throw new ValidationError("Pick the buyer who prices this BOQ.", { pricingAssigneeId: "Required." });
           await assigneeOfRole(input.pricingAssigneeId, "PURCHASE", "pricingAssigneeId");
           if (!input.pricingDueDate) throw new ValidationError("Set a due date for pricing.", { pricingDueDate: "Required." });
@@ -117,7 +118,7 @@ export async function actOnRequest(actor: Actor, kind: Kind, id: string, input: 
         Object.assign(data, { status: "SUBMITTED", submittedAt: now, summary: input.summary });
         note = handToPurchase ? "BOQ submitted, pricing requested" : "BOQ submitted";
       } else {
-        const missing = deal.lines.filter((l) => l.unitPurchaseCost === null).map((l) => l.lineNo);
+        const missing = deal.lines.filter((l) => !l.oem.isOwnIp && l.unitPurchaseCost === null).map((l) => l.lineNo);
         if (missing.length) throw new Conflict(`Enter the purchase cost on line${missing.length > 1 ? "s" : ""} ${missing.join(", ")} first.`, "LINES_UNCOSTED");
         Object.assign(data, { status: "COMPLETED", completedAt: now, completionNotes: input.completionNotes ?? null });
         note = "pricing completed";

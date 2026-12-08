@@ -11,6 +11,7 @@ const facts = (p: Partial<DealFacts> = {}): DealFacts => ({
   unpricedLines: 0,
   uncostedLines: 0,
   thirdPartyLines: 2,
+  uncostedThirdPartyLines: 0,
   presalesDocuments: 1,
   presalesRequest: null,
   pricingRequest: null,

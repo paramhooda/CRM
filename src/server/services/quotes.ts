@@ -39,7 +39,7 @@ export async function createQuote(actor: Actor, dealId: string, input: CreateQuo
   if (!kind) throw new ValidationError("The Quotation document kind is missing; an administrator adds it under Master data.");
   const company = await getSetting("company");
   const now = new Date();
-  const lines = quoteLines(deal.lines.map((l) => ({ lineNo: l.lineNo, description: l.description, hsnSac: l.product?.hsnSac ?? null, quantity: l.quantity, unit: l.unit, revenueModel: l.revenueModel, termMonths: l.termMonths, unitSalesPrice: l.unitSalesPrice })));
+  const lines = quoteLines(deal.lines.map((l) => ({ lineNo: l.lineNo, description: l.description, hsnSac: null, quantity: l.quantity, unit: l.unit, revenueModel: l.revenueModel, termMonths: l.termMonths, unitSalesPrice: l.unitSalesPrice })));
   const subtotal = quoteSubtotal(lines);
   const sender = await db.user.findUniqueOrThrow({ where: { id: actor.id }, select: { fullName: true, title: true, email: true } });
   const row = await db.$transaction(async (tx) => {

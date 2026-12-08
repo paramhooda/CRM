@@ -5,7 +5,6 @@ import type { Role } from "./scope";
 export type Permission =
   | "users.manage"
   | "lookups.manage"
-  | "products.manage"
   | "approvalRules.manage"
   | "audit.viewAll"
   | "targets.set"
@@ -40,7 +39,6 @@ const SUPPORT: Role[] = ["PRESALES", "PURCHASE"];
 export const PERMISSIONS: Record<Permission, Role[]> = {
   "users.manage": ["ADMIN"],
   "lookups.manage": ["ADMIN"],
-  "products.manage": ["ADMIN"],
   "approvalRules.manage": ["ADMIN"],
   "audit.viewAll": ["ADMIN"],
   "targets.set": MANAGERS,

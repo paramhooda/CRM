@@ -1,10 +1,9 @@
-// Reference data: lookups, catalogue, people and the example approval rules. Safe to run again: lookups are
-// upserted by name, products and people are created only when missing, so an admin's edits (prices, roles,
-// passwords, deactivations) survive a later run.
+// Reference data: lookups, people and the example approval rules. Safe to run again: lookups are upserted by
+// name, people are created only when missing, so an admin's edits (roles, passwords, deactivations) survive a
+// later run.
 import bcrypt from "bcryptjs";
 import type { PrismaClient } from "../../src/generated/prisma/client";
 import { BUSINESS_UNITS, DOCUMENT_KINDS, INDUSTRIES, LEAD_SOURCES, LOSS_REASONS, OEMS, SALES_METHODS, SEGMENTS } from "./data/lookups";
-import { PRODUCTS } from "./data/products";
 import { DEMO_PASSWORD, PEOPLE, emailOf } from "./data/people";
 
 export type Reference = Awaited<ReturnType<typeof seedReference>>;
@@ -90,26 +89,6 @@ export async function seedReference(db: PrismaClient, log: (s: string) => void, 
   }
   log(`People: ${PEOPLE.length} (${created} created${created ? `, starting password ${password}${opts.mustChangePassword ? ", changed at first sign-in" : ""}` : ""})`);
 
-  // Catalogue: created once; prices and costs are the admin's to change afterwards
-  const products: { id: string; name: string; bu: string; sub: string; oem: string; revenueModel: "ONE_TIME" | "ARR"; termMonths: number | null; listPrice: number; standardCost: number | null; unit: string }[] = [];
-  let newProducts = 0;
-  for (const [i, sp] of PRODUCTS.entries()) {
-    const oem = oems.get(sp.oem)!;
-    const bu = bus.get(sp.businessUnit)!;
-    const existing = await db.product.findUnique({ where: { oemId_name: { oemId: oem.id, name: sp.name } } });
-    const row = existing ?? (await db.product.create({
-      data: {
-        code: `PRD-${String(i + 1).padStart(4, "0")}`, name: sp.name, businessUnitId: bu.id, subBusinessUnitId: bu.subs.get(sp.subBusinessUnit)!.id, oemId: oem.id, unit: sp.unit,
-        revenueModel: sp.revenueModel, defaultTermMonths: sp.termMonths ?? null, listPrice: sp.listPrice, standardCost: oem.isOwnIp ? sp.standardCost ?? null : null, hsnSac: sp.hsnSac,
-      },
-    }));
-    if (!existing) newProducts++;
-    products.push({ id: row.id, name: sp.name, bu: sp.businessUnit, sub: sp.subBusinessUnit, oem: sp.oem, revenueModel: sp.revenueModel, termMonths: sp.termMonths ?? null, listPrice: Number(row.listPrice ?? sp.listPrice), standardCost: row.standardCost === null ? null : Number(row.standardCost), unit: row.unit });
-  }
-  const prd = await db.sequence.findUnique({ where: { key: "PRD" } });
-  if (!prd || prd.nextValue < BigInt(PRODUCTS.length + 1)) await db.sequence.upsert({ where: { key: "PRD" }, create: { key: "PRD", nextValue: BigInt(PRODUCTS.length + 1) }, update: { nextValue: BigInt(PRODUCTS.length + 1) } });
-  log(`Catalogue: ${products.length} products (${newProducts} created)`);
-
   // Approval rules (two examples; admins change them)
   const salesHeadRule = async (name: string, data: { gmBelowPct?: number; dealValueAtLeast?: number; isActive?: boolean }, steps: { kind: "OWNER_MANAGER" | "ROLE"; role?: "SALES_HEAD" | "ADMIN" }[]) => {
     const existing = await db.approvalRule.findUnique({ where: { name } });
@@ -125,5 +104,5 @@ export async function seedReference(db: PrismaClient, log: (s: string) => void, 
   await salesHeadRule("Low margin: GM below 12%", { gmBelowPct: 12, isActive: false }, [{ kind: "OWNER_MANAGER" }, { kind: "ROLE", role: "SALES_HEAD" }]);
   await salesHeadRule("Large deal: ₹1 Cr or more", { dealValueAtLeast: 10_000_000, isActive: false }, [{ kind: "ROLE", role: "SALES_HEAD" }]);
 
-  return { bus, oems, leadSources, segments, industries, salesMethods, lossReasons, documentKinds, users, products };
+  return { bus, oems, leadSources, segments, industries, salesMethods, lossReasons, documentKinds, users };
 }

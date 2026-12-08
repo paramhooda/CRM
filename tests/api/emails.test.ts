@@ -1,14 +1,14 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { Client, as, costLines, expectError, expectOk, isoDate, uniq } from "./helpers";
+import { Client, as, costLines, expectError, expectOk, isoDate, line, uniq } from "./helpers";
 
 type Deal = { id: string; version: number; stage: string; lines: { id: string; unitPurchaseCost: string | null }[]; emails: { status: string }[] };
 
 let rep: Client, presales: Client, admin: Client;
-let accountId: string, contactId: string, laptopId: string;
+let accountId: string, contactId: string, laptop: Record<string, unknown>;
 
 beforeAll(async () => {
   [rep, presales, admin] = await Promise.all([as("rep"), as("presales"), as("admin")]);
-  laptopId = expectOk(await rep.get<{ rows: { id: string }[] }>("/products?q=Lenovo%20Business%20laptop,%20Core%20i5")).rows[0]!.id;
+  laptop = await line(rep, "IT Infrastructure", "Laptop", "Lenovo", "Lenovo Business laptop, Core i5");
   accountId = expectOk(await rep.post<{ id: string }>("/accounts", { name: uniq("Mail Co") })).id;
   contactId = expectOk(await rep.post<{ id: string }>("/contacts", { accountId, firstName: "Kavita", lastName: "Rao", email: `kavita.${Date.now()}@example.com` })).id;
 });
@@ -16,7 +16,7 @@ beforeAll(async () => {
 describe("emails and the proposal", () => {
   it("without a mail server nothing is sent and the deal stays put; the manual advance still works; a refused message is kept as failed", async () => {
     expect(expectOk(await rep.get<{ enabled: boolean }>("/emails")).enabled).toBe(false);
-    let d = expectOk(await rep.post<Deal>("/deals", { name: uniq("Mailed deal"), accountId, primaryContactId: contactId, expectedCloseDate: isoDate(30), lines: [{ productId: laptopId, quantity: 2, unitSalesPrice: "72000" }] }));
+    let d = expectOk(await rep.post<Deal>("/deals", { name: uniq("Mailed deal"), accountId, primaryContactId: contactId, expectedCloseDate: isoDate(30), lines: [{ ...laptop, quantity: 2, unitSalesPrice: "72000" }] }));
     d = await costLines(d);
     const mail = { to: ["kavita@example.com"], cc: ["boss@example.com"], subject: "Proposal", body: "Please find the quotation attached.", documentIds: [] as string[] };
     expectError(await rep.post(`/deals/${d.id}/emails`, { ...mail, to: [] }), 400);

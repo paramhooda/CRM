@@ -1,11 +1,10 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { FileUp, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Combobox, type ComboOption } from "./combobox";
 import { OptionSelect } from "./form";
 import { ImportDialog } from "./import-dialog";
 import { ConfirmDialog } from "./dialogs";
@@ -15,7 +14,6 @@ import { api, errorMessage } from "@/client/api";
 import { deriveLine, rollupDeal, type LineField } from "@/domain/lines";
 import { inr, pct } from "@/domain/money";
 import type { ExtractedCost, ExtractedLine } from "@/domain/ai-extract";
-import type { ProductRow } from "@/server/services/products";
 import { REVENUE_MODEL_LABEL } from "@/lib/labels";
 import { cn } from "@/lib/utils";
 
@@ -23,7 +21,7 @@ import { cn } from "@/lib/utils";
 export const LINES_DIRTY_EVENT = "crm:lines-dirty";
 
 export type GridLine = {
-  id: string; lineNo: number; productId: string | null; product: { name: string } | null; description: string; businessUnitId: string; subBusinessUnitId: string; oemId: string;
+  id: string; lineNo: number; description: string; businessUnitId: string; subBusinessUnitId: string; oemId: string;
   quantity: string; unit: string; revenueModel: "ONE_TIME" | "ARR"; termMonths: number | null; unitPurchaseCost: string | null; unitSalesPrice?: string | null; salesMethodId?: string | null;
   /** The field groups the viewer may change on this line (from the server) */
   editable: string[];
@@ -32,7 +30,7 @@ export type SaveResult = { saved: number; costsChanged: number; allCosted: boole
 
 type Row = LineDraft & { key: string; lineNo?: number; deleted?: boolean; issues?: string[] };
 const MONEY = /^\d+(\.\d{1,2})?$/;
-const SPEC_KEYS = ["productId", "description", "businessUnitId", "subBusinessUnitId", "oemId", "quantity", "unit", "revenueModel", "termMonths"] as const;
+const SPEC_KEYS = ["description", "businessUnitId", "subBusinessUnitId", "oemId", "quantity", "unit", "revenueModel", "termMonths"] as const;
 let seq = 0;
 const key = () => `r${++seq}`;
 
@@ -53,7 +51,7 @@ export function LinesGrid({ dealId, version, lines, editable, view, title, note,
   const L = useLookups();
   const router = useRouter();
   const ai = useAiEnabled();
-  const toRow = (l: GridLine): Row => ({ key: l.id, id: l.id, lineNo: l.lineNo, productId: l.productId, productLabel: l.product?.name, description: l.description, businessUnitId: l.businessUnitId, subBusinessUnitId: l.subBusinessUnitId, oemId: l.oemId, quantity: l.quantity, unit: l.unit, revenueModel: l.revenueModel, termMonths: l.termMonths ? String(l.termMonths) : "", unitSalesPrice: l.unitSalesPrice ?? "", unitPurchaseCost: l.unitPurchaseCost ?? "", salesMethodId: l.salesMethodId ?? null });
+  const toRow = (l: GridLine): Row => ({ key: l.id, id: l.id, lineNo: l.lineNo, description: l.description, businessUnitId: l.businessUnitId, subBusinessUnitId: l.subBusinessUnitId, oemId: l.oemId, quantity: l.quantity, unit: l.unit, revenueModel: l.revenueModel, termMonths: l.termMonths ? String(l.termMonths) : "", unitSalesPrice: l.unitSalesPrice ?? "", unitPurchaseCost: l.unitPurchaseCost ?? "", salesMethodId: l.salesMethodId ?? null });
   const [rows, setRows] = useState<Row[]>(() => lines.map(toRow));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [pending, setPending] = useState(false);
@@ -80,19 +78,8 @@ export function LinesGrid({ dealId, version, lines, editable, view, title, note,
   }, [dirty]);
 
   const update = (k: string, patch: Partial<Row>) => { setRows((rs) => rs.map((r) => (r.key === k ? { ...r, ...patch } : r))); setErrors((e) => { const { [k]: _d, ...rest } = e; return rest; }); };
-  const loadProducts = useCallback(async (q: string) => {
-    const r = await api.get<{ rows: ProductRow[] }>(`/products?q=${encodeURIComponent(q)}`);
-    return r.rows.map((p) => ({ value: p.id, label: p.name, hint: `${p.oem.name} · ${p.subBusinessUnit.name}`, product: p }) as ComboOption & { product: ProductRow });
-  }, []);
-  const pickProduct = (r: Row, id: string | null, option?: ComboOption) => {
-    const p = (option as (ComboOption & { product?: ProductRow }) | undefined)?.product;
-    update(r.key, {
-      productId: id, productLabel: option?.label,
-      ...(p ? { description: p.name, businessUnitId: p.businessUnitId, subBusinessUnitId: p.subBusinessUnitId, oemId: p.oemId, unit: p.unit, revenueModel: p.revenueModel, termMonths: p.defaultTermMonths ? String(p.defaultTermMonths) : "", unitPurchaseCost: p.oem.isOwnIp && p.standardCost ? p.standardCost : "", unitSalesPrice: can(r, "price") && !r.unitSalesPrice ? p.listPrice ?? "" : r.unitSalesPrice, salesMethodId: p.oem.isOwnIp ? null : r.salesMethodId } : {}),
-    });
-  };
   const addRow = () => setRows((rs) => [...rs, { ...emptyLine(), key: key() }]);
-  const importLines = (xs: ExtractedLine[]) => setRows((rs) => [...rs, ...xs.map((x) => ({ ...emptyLine(), key: key(), productId: x.productId, productLabel: x.productLabel ?? undefined, description: x.description, businessUnitId: x.businessUnitId, subBusinessUnitId: x.subBusinessUnitId, oemId: x.oemId, quantity: x.quantity, unit: x.unit, revenueModel: x.revenueModel, termMonths: x.termMonths, unitPurchaseCost: x.unitPurchaseCost, issues: x.issues }))]);
+  const importLines = (xs: ExtractedLine[]) => setRows((rs) => [...rs, ...xs.map((x) => ({ ...emptyLine(), key: key(), description: x.description, businessUnitId: x.businessUnitId, subBusinessUnitId: x.subBusinessUnitId, oemId: x.oemId, quantity: x.quantity, unit: x.unit, revenueModel: x.revenueModel, termMonths: x.termMonths, unitPurchaseCost: x.unitPurchaseCost, issues: x.issues }))]);
   const importCosts = (costs: ExtractedCost[]) => {
     setRows((rs) => rs.map((r) => { const c = costs.find((x) => x.lineId === r.id); return c && can(r, "cost") ? { ...r, unitPurchaseCost: c.unitPurchaseCost } : r; }));
     toast.success(`${costs.length} cost${costs.length === 1 ? "" : "s"} filled from the quotes; check and save`);
@@ -152,7 +139,7 @@ export function LinesGrid({ dealId, version, lines, editable, view, title, note,
         <table className={cn("w-full text-sm", view.prices ? "min-w-[1000px]" : "min-w-[860px]")} data-slot="lines-grid">
           <thead className="bg-background text-left text-xs text-muted-foreground">
             <tr>
-              <th className="w-7 px-2 py-2">#</th><th className={cn("min-w-40", th)}>Product / description</th><th className={cn("w-36", th)}>BU · Sub BU · OEM</th>
+              <th className="w-7 px-2 py-2">#</th><th className={cn("min-w-40", th)}>Description</th><th className={cn("w-36", th)}>BU · Sub BU · OEM</th>
               <th className={cn("w-28 text-right", th)}>Qty · unit</th><th className={cn("w-36", th)}>Model · term</th>
               <th className={cn("w-28 whitespace-nowrap text-right", th)}>Unit cost</th>
               {view.prices ? <><th className={cn("w-32 whitespace-nowrap text-right", th)}>Unit price</th><th className={cn("w-28 text-right", th)}>Value · GM</th></> : <th className={cn("w-28 whitespace-nowrap text-right", th)}>Line cost</th>}
@@ -165,7 +152,6 @@ export function LinesGrid({ dealId, version, lines, editable, view, title, note,
               const spec = can(r, "spec");
               const cost = can(r, "cost");
               const price = view.prices && can(r, "price");
-              const locked = !!r.productId;
               const d = derived(r);
               const gm = d.expectedGmPct !== null ? Number(d.expectedGmPct) : null;
               const n = i + 1;
@@ -174,17 +160,16 @@ export function LinesGrid({ dealId, version, lines, editable, view, title, note,
                   <td className={cn("px-2 py-2", muted)}>{n}</td>
                   <td className="px-2 py-2">
                     <div className="flex flex-col gap-1">
-                      {spec && <Combobox value={r.productId} onChange={(v, o) => pickProduct(r, v, o)} load={loadProducts} options={r.productId && r.productLabel ? [{ value: r.productId, label: r.productLabel }] : undefined} placeholder="Catalogue product" searchPlaceholder="Search products…" allowClear className="h-8 w-44" />}
-                      {spec ? <Input value={r.description} onChange={(e) => update(r.key, { description: e.target.value })} placeholder="Description" aria-label={`Description for row ${n}`} className="h-8 w-44" /> : <><div className="font-medium">{r.description}</div><div className={muted}>{r.productLabel ? `Catalogue · ${r.productLabel}` : "Custom"}</div></>}
+                      {spec ? <Input value={r.description} onChange={(e) => update(r.key, { description: e.target.value })} placeholder="What is sold, e.g. 2U rack server, 2x Xeon Gold" aria-label={`Description for row ${n}`} className="h-8 w-56" /> : <div className="font-medium">{r.description}</div>}
                       {(errors[r.key] || r.issues?.length) && <div className={cn("text-xs", errors[r.key] ? "text-destructive" : "text-warning")} role={errors[r.key] ? "alert" : undefined}>{errors[r.key] ?? r.issues!.join("; ")}</div>}
                     </div>
                   </td>
                   <td className="px-2 py-2">
                     {spec ? (
                       <div className="flex w-36 flex-col gap-1">
-                        <OptionSelect value={r.businessUnitId} onChange={(v) => update(r.key, { businessUnitId: v, subBusinessUnitId: null })} options={L.businessUnits} disabled={locked} label={`Business unit for row ${n}`} placeholder="Business unit" />
-                        <OptionSelect value={r.subBusinessUnitId} onChange={(v) => update(r.key, { subBusinessUnitId: v })} options={subsFor(r.businessUnitId)} disabled={locked} label={`Sub BU for row ${n}`} placeholder="Sub BU" />
-                        <OptionSelect value={r.oemId} onChange={(v) => update(r.key, { oemId: v, unitPurchaseCost: "", salesMethodId: null })} options={L.oems} disabled={locked} label={`OEM for row ${n}`} placeholder="OEM" />
+                        <OptionSelect value={r.businessUnitId} onChange={(v) => update(r.key, { businessUnitId: v, subBusinessUnitId: null })} options={L.businessUnits} label={`Business unit for row ${n}`} placeholder="Business unit" />
+                        <OptionSelect value={r.subBusinessUnitId} onChange={(v) => update(r.key, { subBusinessUnitId: v })} options={subsFor(r.businessUnitId)} label={`Sub BU for row ${n}`} placeholder="Sub BU" />
+                        <OptionSelect value={r.oemId} onChange={(v) => update(r.key, { oemId: v, unitPurchaseCost: "", salesMethodId: null })} options={L.oems} label={`OEM for row ${n}`} placeholder="OEM" />
                       </div>
                     ) : <><div>{name(L.businessUnits, r.businessUnitId)} <span className={muted}>· {name(L.subBusinessUnits, r.subBusinessUnitId)}</span></div><div className={muted}>{name(L.oems, r.oemId)}</div></>}
                   </td>

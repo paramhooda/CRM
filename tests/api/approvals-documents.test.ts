@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { BASE, Client, as, costLines, expectError, expectOk, isoDate, uniq } from "./helpers";
+import { BASE, Client, as, costLines, expectError, expectOk, isoDate, line, uniq } from "./helpers";
 
 type Deal = { id: string; version: number; stage: string; approvalState: string; approvalReasons: string[]; moves: { action: string; enabled: boolean; reason?: string }[]; lines: { id: string; unitPurchaseCost: string | null }[]; expectedGmPct: string | null; poNumber: string | null; documents: { id: string; kind: { name: string } }[] };
 type Approval = { id: string; status: string; currentStep: number; reasons: string[]; steps: { stepNo: number; label: string; approvers: { id: string }[]; decision: string | null; autoPassed: boolean; current: boolean }[] };
@@ -7,7 +7,7 @@ type Doc = { id: string; fileName: string; kind: { name: string }; uploadedBy: {
 type Kinds = { documentKinds: { id: string; name: string; restrictedToSales: boolean; requiredAtWon: boolean }[] };
 
 let rep: Client, head: Client, west: Client, admin: Client, presales: Client, purchase: Client, lead: Client;
-let accountId: string, contactId: string, laptopId: string;
+let accountId: string, contactId: string, laptop: Record<string, unknown>;
 let kinds: Kinds["documentKinds"];
 
 const upload = async (c: Client, dealId: string, kindName: string, fileName = "file.pdf", content = "%PDF-1.4 test", mime = "application/pdf") => {
@@ -22,14 +22,14 @@ const stage = (c: Client, d: Deal, body: Record<string, unknown>) => c.post<Deal
 beforeAll(async () => {
   [rep, head, west, admin, presales, purchase, lead] = await Promise.all([as("rep"), as("salesHead"), as("regionalHead"), as("admin"), as("presales"), as("purchase"), as("lead")]);
   kinds = expectOk(await rep.get<Kinds>("/lookups")).documentKinds;
-  laptopId = expectOk(await rep.get<{ rows: { id: string; name: string }[] }>("/products?q=Lenovo%20Business%20laptop,%20Core%20i5")).rows[0]!.id;
+  laptop = await line(rep, "IT Infrastructure", "Laptop", "Lenovo", "Lenovo Business laptop, Core i5");
   accountId = expectOk(await rep.post<{ id: string }>("/accounts", { name: uniq("Approvals Co") })).id;
   contactId = expectOk(await rep.post<{ id: string }>("/contacts", { accountId, firstName: "Rohit", lastName: "Iyer" })).id;
 });
 
 describe("documents", () => {
   it("upload, list, download and delete follow role and kind visibility; the PO file is required at Won", async () => {
-    let d = expectOk(await rep.post<Deal>("/deals", { name: uniq("Doc deal"), accountId, primaryContactId: contactId, expectedCloseDate: isoDate(30), lines: [{ productId: laptopId, quantity: 2, unitSalesPrice: "70000" }] }));
+    let d = expectOk(await rep.post<Deal>("/deals", { name: uniq("Doc deal"), accountId, primaryContactId: contactId, expectedCloseDate: isoDate(30), lines: [{ ...laptop, quantity: 2, unitSalesPrice: "70000" }] }));
     d = await costLines(d);
     expectError(await upload(rep, d.id, "Customer RFP", "page.html", "<b>x</b>", "text/html"), 400);
     expectError(await upload(rep, d.id, "Customer RFP", "empty.pdf", ""), 400);
@@ -91,7 +91,7 @@ describe("approvals", () => {
   afterAll(() => seededRules(false));
 
   it("a low-margin deal needs approval: owner's manager, then any Sales Head; prices changing afterwards lapse it", async () => {
-    let d = expectOk(await rep.post<Deal>("/deals", { name: uniq("Thin margin"), accountId, primaryContactId: contactId, expectedCloseDate: isoDate(30), lines: [{ productId: laptopId, quantity: 10, unitSalesPrice: "62000" }] }));
+    let d = expectOk(await rep.post<Deal>("/deals", { name: uniq("Thin margin"), accountId, primaryContactId: contactId, expectedCloseDate: isoDate(30), lines: [{ ...laptop, quantity: 10, unitSalesPrice: "62000" }] }));
     d = await costLines(d);
     expect(Number(d.expectedGmPct)).toBeCloseTo(3.23, 1);
     expect(d.approvalState).toBe("NEEDED");
@@ -132,7 +132,7 @@ describe("approvals", () => {
   });
 
   it("a discount in Negotiation lapses the approval; Won waits for a new one, which can be asked for in any open stage", async () => {
-    let d = expectOk(await rep.post<Deal>("/deals", { name: uniq("Late discount"), accountId, primaryContactId: contactId, expectedCloseDate: isoDate(30), lines: [{ productId: laptopId, quantity: 10, unitSalesPrice: "80000" }] }));
+    let d = expectOk(await rep.post<Deal>("/deals", { name: uniq("Late discount"), accountId, primaryContactId: contactId, expectedCloseDate: isoDate(30), lines: [{ ...laptop, quantity: 10, unitSalesPrice: "80000" }] }));
     d = await costLines(d);
     expect(d.approvalState).toBe("NONE_NEEDED");
     d = expectOk(await stage(rep, d, { action: "ADVANCE" }));
@@ -151,20 +151,20 @@ describe("approvals", () => {
     d = expectOk(await stage(rep, d, { action: "ADVANCE", poNumber: "PO-9" }));
     expect(d.stage).toBe("CLOSED_WON");
     // and a GM rule can't be dodged by leaving the cost empty: approval needs costed lines
-    const uncosted = expectOk(await rep.post<Deal>("/deals", { name: uniq("No cost"), accountId, primaryContactId: contactId, expectedCloseDate: isoDate(30), lines: [{ productId: laptopId, quantity: 1, unitSalesPrice: "61000" }] }));
+    const uncosted = expectOk(await rep.post<Deal>("/deals", { name: uniq("No cost"), accountId, primaryContactId: contactId, expectedCloseDate: isoDate(30), lines: [{ ...laptop, quantity: 1, unitSalesPrice: "61000" }] }));
     expect(uncosted.moves.find((m) => m.action === "ADVANCE")).toMatchObject({ enabled: false, reason: expect.stringMatching(/purchase cost/) });
     expectError(await rep.post(`/deals/${uncosted.id}/approvals`), 409, "UNCOSTED");
   });
 
   it("the top Sales Head's own deal: no manager, so an admin stands in; the Sales Head step skips the requester; no rule → not needed", async () => {
-    const headDeal = await costLines(expectOk(await head.post<Deal>("/deals", { name: uniq("Head deal"), accountId: expectOk(await head.post<{ id: string }>("/accounts", { name: uniq("Head Co") })).id, expectedCloseDate: isoDate(30), lines: [{ productId: laptopId, quantity: 1, unitSalesPrice: "61000" }] })));
+    const headDeal = await costLines(expectOk(await head.post<Deal>("/deals", { name: uniq("Head deal"), accountId: expectOk(await head.post<{ id: string }>("/accounts", { name: uniq("Head Co") })).id, expectedCloseDate: isoDate(30), lines: [{ ...laptop, quantity: 1, unitSalesPrice: "61000" }] })));
     const r = expectOk(await head.post<{ approval: Approval }>(`/deals/${headDeal.id}/approvals`));
     expect(r.approval.steps.map((s) => [s.label, s.autoPassed, s.decision])).toEqual([["Owner's manager (no one available: Admin)", false, null], ["Any Sales Head", false, null]]);
     expect(r.approval.steps[1]!.approvers.map((a) => a.id)).not.toContain(expectOk(await head.get<{ id: string }>("/auth/me")).id);
     expect(r.approval.currentStep).toBe(1);
     expectError(await head.post(`/approvals/${r.approval.id}/decide`, { decision: "APPROVED" }), 403);
     expectOk(await admin.post(`/approvals/${r.approval.id}/decide`, { decision: "APPROVED" }));
-    const ok = await costLines(expectOk(await rep.post<Deal>("/deals", { name: uniq("Healthy"), accountId, primaryContactId: contactId, expectedCloseDate: isoDate(30), lines: [{ productId: laptopId, quantity: 1, unitSalesPrice: "80000" }] })));
+    const ok = await costLines(expectOk(await rep.post<Deal>("/deals", { name: uniq("Healthy"), accountId, primaryContactId: contactId, expectedCloseDate: isoDate(30), lines: [{ ...laptop, quantity: 1, unitSalesPrice: "80000" }] })));
     expect(ok.approvalState).toBe("NONE_NEEDED");
     expectError(await rep.post(`/deals/${ok.id}/approvals`), 409, "NOT_NEEDED");
   });
@@ -179,7 +179,7 @@ describe("approvals", () => {
     const ruleName = uniq("ITI over 5L");
     const rule = expectOk(await admin.post<{ id: string }>("/admin/approval-rules", { name: ruleName, dealValueAtLeast: "500000", businessUnitId: bu.id, steps: [{ approverKind: "ROLE", approverRole: "ADMIN" }] }));
     expectError(await admin.post("/admin/approval-rules", { name: ruleName, dealValueAtLeast: "1", steps: [{ approverKind: "ROLE", approverRole: "ADMIN" }] }), 409, "DUPLICATE");
-    const d = await costLines(expectOk(await rep.post<Deal>("/deals", { name: uniq("Big ITI"), accountId, primaryContactId: contactId, expectedCloseDate: isoDate(30), lines: [{ productId: laptopId, quantity: 10, unitSalesPrice: "80000" }] })));
+    const d = await costLines(expectOk(await rep.post<Deal>("/deals", { name: uniq("Big ITI"), accountId, primaryContactId: contactId, expectedCloseDate: isoDate(30), lines: [{ ...laptop, quantity: 10, unitSalesPrice: "80000" }] })));
     expect(d.approvalState).toBe("NEEDED");
     expect(d.approvalReasons.join(" ")).toMatch(/Business unit matches/);
     expectOk(await admin.patch(`/admin/approval-rules/${rule.id}`, { name: `${ruleName} (off)`, isActive: false, dealValueAtLeast: "500000", businessUnitId: bu.id, steps: [{ approverKind: "ROLE", approverRole: "ADMIN" }] }));

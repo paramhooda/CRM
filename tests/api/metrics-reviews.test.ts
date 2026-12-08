@@ -1,15 +1,15 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { Client, as, expectError, expectOk, isoDate, uniq } from "./helpers";
+import { Client, as, expectError, expectOk, isoDate, line, uniq } from "./helpers";
 
 type Home = { kpis: { openPipeline: { value: number; count: number }; wonFytd: { target: number }; winRate: { pct: number | null } }; charts: { byStage: { key: string; value: number; count: number }[]; byBusinessUnit: { label: string; value: number }[]; byOwner: unknown[] }; todo: { pastClose: unknown[]; approvals: number } };
 type Review = { people: { user: { id: string }; summary: { doneWell: string[]; lagging: string[] }; deals: number }[]; deals: { id: string; flags: string[]; changes: { changes: Record<string, { from: string | null; to: string | null }> } }[] };
 
 let rep: Client, head: Client;
-let laptopId: string;
+let laptop: Record<string, unknown>;
 
 beforeAll(async () => {
   [rep, head] = await Promise.all([as("rep"), as("salesHead")]);
-  laptopId = expectOk(await rep.get<{ rows: { id: string }[] }>("/products?q=Lenovo%20Business%20laptop,%20Core%20i5")).rows[0]!.id;
+  laptop = await line(rep, "IT Infrastructure", "Laptop", "Lenovo", "Lenovo Business laptop, Core i5");
 });
 
 describe("home metrics", () => {
@@ -52,7 +52,7 @@ describe("pipeline review", () => {
     const admin = await as("admin");
     expectOk(await admin.put("/admin/settings/alerts", { commitWithoutProposal: true, closeDatePassed: true }));
     const accountId = expectOk(await rep.post<{ id: string }>("/accounts", { name: uniq("Review Co") })).id;
-    const d = expectOk(await rep.post<{ id: string; version: number }>("/deals", { name: uniq("Reviewed deal"), accountId, expectedCloseDate: isoDate(-3), forecastCategory: "COMMIT", lines: [{ productId: laptopId, quantity: 3, unitSalesPrice: "70000" }] }));
+    const d = expectOk(await rep.post<{ id: string; version: number }>("/deals", { name: uniq("Reviewed deal"), accountId, expectedCloseDate: isoDate(-3), forecastCategory: "COMMIT", lines: [{ ...laptop, quantity: 3, unitSalesPrice: "70000" }] }));
     expectOk(await rep.patch(`/deals/${d.id}`, { version: d.version, expectedCloseDate: isoDate(20) }));
     const me = expectOk(await rep.get<{ id: string }>("/auth/me")).id;
     const r = expectOk(await rep.get<Review>("/reviews/pipeline?scope=rep&since=7d"));

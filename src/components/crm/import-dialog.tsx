@@ -78,7 +78,7 @@ export function ImportDialog({ dealId, kind, onImportLines, onImportCosts, onClo
                   {result.lines.map((l, i) => (
                     <tr key={i} className={cn(!picked.has(i) && "opacity-50")}>
                       <td className="px-2 py-2"><Checkbox checked={picked.has(i)} onCheckedChange={() => toggle(i)} aria-label={`Include ${l.description}`} /></td>
-                      <td className="px-2 py-2"><div className="font-medium">{l.description}</div><div className="text-xs text-muted-foreground">{l.productLabel ? `Catalogue · ${l.productLabel}` : "Custom"}{l.revenueModel === "ARR" ? ` · recurring, ${l.termMonths} months` : ""}{l.unitPurchaseCost ? ` · cost ${inr(l.unitPurchaseCost)}` : ""}</div></td>
+                      <td className="px-2 py-2"><div className="font-medium">{l.description}</div><div className="text-xs text-muted-foreground">{l.revenueModel === "ARR" ? `Recurring, ${l.termMonths} months` : "One-time"}{l.unitPurchaseCost ? ` · cost ${inr(l.unitPurchaseCost)}` : ""}</div></td>
                       <td className="px-2 py-2 text-xs">{name(L.businessUnits, l.businessUnitId)} · {name(L.subBusinessUnits, l.subBusinessUnitId)} · {name(L.oems, l.oemId)}</td>
                       <td className="px-2 py-2 text-right tabular">{l.quantity} {l.unit}</td>
                       <td className="px-2 py-2 text-xs text-warning">{l.issues.join("; ")}</td>

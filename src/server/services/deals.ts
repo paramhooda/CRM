@@ -23,9 +23,8 @@ export const OPEN_REQUEST_PRICING = ["REQUESTED", "IN_PROGRESS"] as const;
 // ───────────── Selects ─────────────
 
 export const lineSelect = {
-  id: true, lineNo: true, productId: true, description: true, businessUnitId: true, subBusinessUnitId: true, oemId: true, quantity: true, unit: true, revenueModel: true, termMonths: true,
+  id: true, lineNo: true, description: true, businessUnitId: true, subBusinessUnitId: true, oemId: true, quantity: true, unit: true, revenueModel: true, termMonths: true,
   unitSalesPrice: true, unitPurchaseCost: true, costSetById: true, costSetAt: true, salesMethodId: true, annualValue: true, lineValue: true, lineCost: true, expectedGmPct: true, updatedAt: true,
-  product: { select: { id: true, code: true, name: true, hsnSac: true } },
   businessUnit: { select: { id: true, name: true, colourToken: true } },
   subBusinessUnit: { select: { id: true, name: true } },
   oem: { select: { id: true, name: true, isOwnIp: true } },
@@ -98,6 +97,7 @@ export function dealFacts(deal: DealDetailRecord, approval: ApprovalState, appro
     unpricedLines: deal.lines.filter((l) => l.unitSalesPrice === null).length,
     uncostedLines: deal.lines.filter((l) => l.unitPurchaseCost === null).length,
     thirdPartyLines: deal.lines.filter((l) => !l.oem.isOwnIp).length,
+    uncostedThirdPartyLines: deal.lines.filter((l) => !l.oem.isOwnIp && l.unitPurchaseCost === null).length,
     presalesDocuments: deal.documents.filter((d) => !d.kind.restrictedToSales).length,
     presalesRequest: deal.presalesRequests[0]?.status ?? null,
     pricingRequest: deal.pricingRequests[0]?.status ?? null,
@@ -294,50 +294,45 @@ export async function getDeal(actor: Actor, id: string) {
 
 // ───────────── Create ─────────────
 
-type LineRefs = { products: Map<string, Prisma.ProductGetPayload<{ select: { id: true; name: true; unit: true; revenueModel: true; defaultTermMonths: true; businessUnitId: true; subBusinessUnitId: true; oemId: true; standardCost: true } }>>; subs: Map<string, { id: string; businessUnitId: string; needsPresales: boolean }>; oems: Map<string, { id: string; isOwnIp: boolean }>; salesMethods: Set<string> };
+type LineRefs = { subs: Map<string, { id: string; businessUnitId: string; needsPresales: boolean }>; oems: Map<string, { id: string; isOwnIp: boolean }>; salesMethods: Set<string> };
 
 async function lineRefs(): Promise<LineRefs> {
-  const [products, subs, oems, sms] = await Promise.all([
-    db.product.findMany({ where: { deletedAt: null }, select: { id: true, name: true, unit: true, revenueModel: true, defaultTermMonths: true, businessUnitId: true, subBusinessUnitId: true, oemId: true, standardCost: true } }),
+  const [subs, oems, sms] = await Promise.all([
     db.subBusinessUnit.findMany({ select: { id: true, businessUnitId: true, needsPresales: true } }),
     db.oem.findMany({ select: { id: true, isOwnIp: true } }),
     db.salesMethod.findMany({ select: { id: true } }),
   ]);
-  return { products: new Map(products.map((p) => [p.id, p])), subs: new Map(subs.map((s) => [s.id, s])), oems: new Map(oems.map((o) => [o.id, o])), salesMethods: new Set(sms.map((s) => s.id)) };
+  return { subs: new Map(subs.map((s) => [s.id, s])), oems: new Map(oems.map((o) => [o.id, o])), salesMethods: new Set(sms.map((s) => s.id)) };
 }
 
 type ResolvedLine = {
-  productId: string | null; description: string; businessUnitId: string; subBusinessUnitId: string; oemId: string; quantity: string; unit: string;
+  description: string; businessUnitId: string; subBusinessUnitId: string; oemId: string; quantity: string; unit: string;
   revenueModel: "ONE_TIME" | "ARR"; termMonths: number | null; unitSalesPrice: string | null; unitPurchaseCost: string | null; salesMethodId: string | null; ownIp: boolean;
 };
 
-/** Fills a line from its product (when given), checks the Sub BU belongs to the BU, and applies the line rules. */
+/** Checks the Sub BU belongs to the BU and applies the line rules. A line is OEM + BU + Sub BU + a free description. */
 function resolveLine(input: LineInput, refs: LineRefs, existing?: Partial<ResolvedLine>, lineNo = 0): ResolvedLine {
-  const productId = input.productId === undefined ? existing?.productId ?? null : input.productId;
-  const product = productId ? refs.products.get(productId) : undefined;
-  if (productId && !product) throw new ValidationError("Pick a product from the catalogue.", { [`lines.${lineNo}.productId`]: "Not in the catalogue." });
-  const businessUnitId = product?.businessUnitId ?? input.businessUnitId ?? existing?.businessUnitId;
-  const subBusinessUnitId = product?.subBusinessUnitId ?? input.subBusinessUnitId ?? existing?.subBusinessUnitId;
-  const oemId = product?.oemId ?? input.oemId ?? existing?.oemId;
-  if (!businessUnitId || !subBusinessUnitId || !oemId) throw new ValidationError("Each line needs a product, or a business unit, Sub BU and OEM.", { [`lines.${lineNo}.subBusinessUnitId`]: "Required." });
+  const businessUnitId = input.businessUnitId ?? existing?.businessUnitId;
+  const subBusinessUnitId = input.subBusinessUnitId ?? existing?.subBusinessUnitId;
+  const oemId = input.oemId ?? existing?.oemId;
+  if (!businessUnitId || !subBusinessUnitId || !oemId) throw new ValidationError("Each line needs a business unit, Sub BU and OEM.", { [`lines.${lineNo}.subBusinessUnitId`]: "Required." });
   const sub = refs.subs.get(subBusinessUnitId);
   if (!sub || sub.businessUnitId !== businessUnitId) throw new ValidationError("That Sub BU is not in the chosen business unit.", { [`lines.${lineNo}.subBusinessUnitId`]: "Not in this business unit." });
   const oem = refs.oems.get(oemId);
   if (!oem) throw new ValidationError("Pick an OEM.", { [`lines.${lineNo}.oemId`]: "Pick an OEM." });
-  const revenueModel = input.revenueModel ?? existing?.revenueModel ?? product?.revenueModel ?? "ONE_TIME";
-  const termMonths = revenueModel === "ARR" ? input.termMonths ?? existing?.termMonths ?? product?.defaultTermMonths ?? null : null;
+  const revenueModel = input.revenueModel ?? existing?.revenueModel ?? "ONE_TIME";
+  const termMonths = revenueModel === "ARR" ? input.termMonths ?? existing?.termMonths ?? null : null;
   const salesMethodId = oem.isOwnIp ? null : input.salesMethodId === undefined ? existing?.salesMethodId ?? null : input.salesMethodId;
   if (salesMethodId && !refs.salesMethods.has(salesMethodId)) throw new ValidationError("Pick a sales method.", { [`lines.${lineNo}.salesMethodId`]: "Pick a sales method." });
   const line: ResolvedLine = {
-    productId: product?.id ?? null,
-    description: (input.description || existing?.description || product?.name || "").trim(),
+    description: (input.description || existing?.description || "").trim(),
     businessUnitId, subBusinessUnitId, oemId,
     quantity: input.quantity ?? existing?.quantity ?? "1",
-    unit: input.unit ?? existing?.unit ?? product?.unit ?? "Nos",
+    unit: input.unit ?? existing?.unit ?? "Nos",
     revenueModel, termMonths,
     unitSalesPrice: input.unitSalesPrice === undefined ? existing?.unitSalesPrice ?? null : input.unitSalesPrice,
-    // An own-IP catalogue line takes the product's standard cost unless someone sets a cost; a blank never clears it
-    unitPurchaseCost: input.unitPurchaseCost ?? existing?.unitPurchaseCost ?? (oem.isOwnIp && product?.standardCost ? product.standardCost.toString() : null),
+    // A blank cost never clears one that is set
+    unitPurchaseCost: input.unitPurchaseCost ?? existing?.unitPurchaseCost ?? null,
     salesMethodId,
     ownIp: oem.isOwnIp,
   };
@@ -377,7 +372,7 @@ export async function createDeal(actor: Actor, input: CreateDealInput, requestId
   }
   await assertLeadSource(input.leadSourceId);
   const refs = await lineRefs();
-  // A cost typed on a new deal is purchase's to give (an admin may): the own-IP standard cost is applied on its own
+  // A cost typed on a new deal is purchase's or presales' to give (an admin may)
   const mayCost = (ownIp: boolean) => lineFieldWhitelist({ role: actor.role, canEditDeal: true, isAssignedPresales: false, isAssignedPurchase: false, dealOpen: true, lineOwnIp: ownIp, openPresalesRequest: false, openPricingRequest: false }).has("cost");
   const lines = (input.lines ?? []).map((l, i) => {
     const line = resolveLine(l, refs, undefined, i);
@@ -503,7 +498,7 @@ export async function saveLines(actor: Actor, id: string, input: LinesPatchInput
         const prev: ResolvedLine = { ...cur, quantity: cur.quantity.toString(), unitSalesPrice: cur.unitSalesPrice?.toString() ?? null, unitPurchaseCost: cur.unitPurchaseCost?.toString() ?? null, ownIp: cur.oem.isOwnIp };
         const next = resolveLine(u, refs, prev, i);
         const set = allowed(next.ownIp);
-        const specChanged = (["productId", "description", "businessUnitId", "subBusinessUnitId", "oemId", "quantity", "unit", "revenueModel", "termMonths"] as const).some((k) => String(prev[k] ?? "") !== String(next[k] ?? ""));
+        const specChanged = (["description", "businessUnitId", "subBusinessUnitId", "oemId", "quantity", "unit", "revenueModel", "termMonths"] as const).some((k) => String(prev[k] ?? "") !== String(next[k] ?? ""));
         const priceChanged = prev.unitSalesPrice !== next.unitSalesPrice || prev.salesMethodId !== next.salesMethodId;
         const costChanged = prev.unitPurchaseCost !== next.unitPurchaseCost;
         if (specChanged) need(set, "spec", "change what is sold");
@@ -511,7 +506,7 @@ export async function saveLines(actor: Actor, id: string, input: LinesPatchInput
         if (costChanged) need(set, "cost", "set purchase costs");
         const { ownIp: _o, ...data } = next;
         const after = await tx.dealLine.update({ where: { id: cur.id }, data: { ...data, ...deriveLine(next), updatedById: actor.id, ...(costChanged ? { costSetById: actor.id, costSetAt: new Date() } : {}) } });
-        await recordChanges(tx, { entityType: "deal_line", entityId: cur.id, dealId: id, userId: actor.id, requestId, before: { ...prev, lineNo: cur.lineNo }, after: { ...data, lineNo: cur.lineNo }, fields: ["productId", "description", "businessUnitId", "subBusinessUnitId", "oemId", "quantity", "unit", "revenueModel", "termMonths", "unitSalesPrice", "unitPurchaseCost", "salesMethodId"] });
+        await recordChanges(tx, { entityType: "deal_line", entityId: cur.id, dealId: id, userId: actor.id, requestId, before: { ...prev, lineNo: cur.lineNo }, after: { ...data, lineNo: cur.lineNo }, fields: ["description", "businessUnitId", "subBusinessUnitId", "oemId", "quantity", "unit", "revenueModel", "termMonths", "unitSalesPrice", "unitPurchaseCost", "salesMethodId"] });
         void after;
       } else {
         const next = resolveLine(u, refs, undefined, i);

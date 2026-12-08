@@ -44,34 +44,6 @@ describe("lookups", () => {
   });
 });
 
-describe("products", () => {
-  it("the catalogue is readable by everyone; only an admin changes it; soft delete and restore", async () => {
-    const presales = await as("presales");
-    const list = expectOk(await presales.get<{ rows: { id: string; code: string; oemId: string; businessUnitId: string; subBusinessUnitId: string }[] }>("/products?q=rack"));
-    expect(list.rows.length).toBeGreaterThan(0);
-    expect(list.rows[0]!.code).toMatch(/^PRD-\d{4}$/);
-    const sample = list.rows[0]!;
-    expectError(await presales.post("/admin/products", { name: "x", businessUnitId: sample.businessUnitId, subBusinessUnitId: sample.subBusinessUnitId, oemId: sample.oemId }), 403);
-
-    const admin = await as("admin");
-    const name = uniq("Test switch");
-    const created = expectOk(await admin.post<{ id: string; code: string; listPrice: string | null }>("/admin/products", { name, businessUnitId: sample.businessUnitId, subBusinessUnitId: sample.subBusinessUnitId, oemId: sample.oemId, unit: "Nos", listPrice: 12345.5 }));
-    expect(created.code).toMatch(/^PRD-\d{4}$/);
-    expect(created.listPrice).toBe("12345.5");
-    expectError(await admin.post("/admin/products", { name, businessUnitId: sample.businessUnitId, subBusinessUnitId: sample.subBusinessUnitId, oemId: sample.oemId }), 409);
-    expectError(await admin.post("/admin/products", { name: uniq("ARR no term"), businessUnitId: sample.businessUnitId, subBusinessUnitId: sample.subBusinessUnitId, oemId: sample.oemId, revenueModel: "ARR", defaultTermMonths: null }), 400);
-
-    const updated = expectOk(await admin.patch<{ name: string }>(`/admin/products/${created.id}`, { name: name + " v2" }));
-    expect(updated.name).toBe(name + " v2");
-    expectOk(await admin.del(`/admin/products/${created.id}`));
-    expect(expectOk(await presales.get<{ rows: { id: string }[] }>(`/products?q=${encodeURIComponent(name)}`)).rows).toEqual([]);
-    expect(expectOk(await admin.get<{ rows: { id: string }[] }>(`/products?q=${encodeURIComponent(name)}&includeDeleted=true`)).rows.map((r) => r.id)).toContain(created.id);
-    expectOk(await admin.post(`/admin/products/${created.id}/restore`));
-    expect(expectOk(await presales.get<{ rows: { id: string }[] }>(`/products?q=${encodeURIComponent(name)}`)).rows.map((r) => r.id)).toContain(created.id);
-    expectOk(await admin.del(`/admin/products/${created.id}`));
-  });
-});
-
 describe("users", () => {
   it("the directory is visible to all; creating, editing, resetting and deactivating is admin only", async () => {
     const rep = await as("rep");

@@ -1,5 +1,5 @@
-// What the assistant reads out of a solution document or a vendor quote, and how it is matched to the catalogue and
-// the deal's lines. Pure: the service feeds it the model's JSON and the reference lists; the screen shows the result
+// What the assistant reads out of a solution document or a vendor quote, and how it is matched to the lookups (OEM,
+// business unit, Sub BU) and the deal's lines. Pure: the service feeds it the model's JSON and the reference lists; the screen shows the result
 // for review and nothing is saved until the person presses Save.
 import { z } from "zod";
 
@@ -9,7 +9,6 @@ const num = z.union([z.number(), z.string()]).transform((v) => String(v).replace
 export const boqExtractSchema = z.object({
   lines: z.array(z.object({
     description: z.string().trim().min(1).max(300),
-    productCode: z.string().trim().max(40).nullable().optional(),
     oem: z.string().trim().max(80).nullable().optional(),
     businessUnit: z.string().trim().max(80).nullable().optional(),
     subBusinessUnit: z.string().trim().max(80).nullable().optional(),
@@ -34,10 +33,10 @@ export const priceExtractSchema = z.object({
   notes: z.string().max(1000).nullable().optional(),
 });
 
-export type CatalogueRef = { products: { id: string; code: string; name: string; unit: string; revenueModel: "ONE_TIME" | "ARR"; defaultTermMonths: number | null; businessUnitId: string; subBusinessUnitId: string; oemId: string }[]; businessUnits: { id: string; name: string }[]; subBusinessUnits: { id: string; name: string; businessUnitId: string }[]; oems: { id: string; name: string; isOwnIp: boolean }[] };
+export type LookupRef = { businessUnits: { id: string; name: string }[]; subBusinessUnits: { id: string; name: string; businessUnitId: string }[]; oems: { id: string; name: string; isOwnIp: boolean }[] };
 
 export type ExtractedLine = {
-  description: string; productId: string | null; productLabel: string | null; businessUnitId: string | null; subBusinessUnitId: string | null; oemId: string | null;
+  description: string; businessUnitId: string | null; subBusinessUnitId: string | null; oemId: string | null;
   quantity: string; unit: string; revenueModel: "ONE_TIME" | "ARR"; termMonths: string; unitPurchaseCost: string;
   /** What still needs a human: an unmatched OEM, business unit or Sub BU, a bad quantity */
   issues: string[];
@@ -52,16 +51,13 @@ function findByName<T extends { name: string }>(list: T[], name: string | null |
   return list.find((x) => norm(x.name) === n) ?? list.find((x) => norm(x.name).includes(n) || n.includes(norm(x.name)));
 }
 
-/** Turns the model's lines into grid drafts: catalogue code or name first, then OEM / BU / Sub BU by name, with issues named. */
-export function matchBoqLines(raw: z.infer<typeof boqExtractSchema>, ref: CatalogueRef): ExtractedLine[] {
+/** Turns the model's lines into grid drafts: OEM / BU / Sub BU matched by name, with what is left to fix named. */
+export function matchBoqLines(raw: z.infer<typeof boqExtractSchema>, ref: LookupRef): ExtractedLine[] {
   return raw.lines.map((l) => {
     const issues: string[] = [];
-    const byCode = l.productCode ? ref.products.find((p) => norm(p.code) === norm(l.productCode)) : undefined;
-    const byName = byCode ?? ref.products.find((p) => norm(p.name) === norm(l.description)) ?? ref.products.find((p) => norm(l.description).includes(norm(p.name)) && norm(p.name).length > 8);
-    const product = byName ?? null;
-    let oem = product ? ref.oems.find((o) => o.id === product.oemId) : findByName(ref.oems, l.oem);
-    let bu = product ? ref.businessUnits.find((b) => b.id === product.businessUnitId) : findByName(ref.businessUnits, l.businessUnit);
-    let sub = product ? ref.subBusinessUnits.find((s) => s.id === product.subBusinessUnitId) : findByName(ref.subBusinessUnits.filter((s) => !bu || s.businessUnitId === bu.id), l.subBusinessUnit);
+    let oem = findByName(ref.oems, l.oem);
+    let bu = findByName(ref.businessUnits, l.businessUnit);
+    let sub = findByName(ref.subBusinessUnits.filter((s) => !bu || s.businessUnitId === bu.id), l.subBusinessUnit);
     if (!bu && sub) bu = ref.businessUnits.find((b) => b.id === sub!.businessUnitId);
     if (sub && bu && sub.businessUnitId !== bu.id) sub = undefined;
     if (!oem) { issues.push(l.oem ? `OEM "${l.oem}" is not in the list` : "Pick the OEM"); oem = undefined; }
@@ -69,13 +65,13 @@ export function matchBoqLines(raw: z.infer<typeof boqExtractSchema>, ref: Catalo
     if (!sub) issues.push(l.subBusinessUnit ? `Sub BU "${l.subBusinessUnit}" is not in the list` : "Pick the Sub BU");
     const qty = l.quantity && /^\d+(\.\d+)?$/.test(l.quantity) && Number(l.quantity) > 0 ? l.quantity : "1";
     if (qty !== (l.quantity ?? "1")) issues.push("Quantity read as 1; check it");
-    const recurring = l.recurring ?? (product ? product.revenueModel === "ARR" : false);
-    const term = recurring ? String(l.termMonths ?? product?.defaultTermMonths ?? 12) : "";
+    const recurring = l.recurring ?? false;
+    const term = recurring ? String(l.termMonths ?? 12) : "";
     const cost = l.unitPurchaseCost && MONEY.test(l.unitPurchaseCost) ? l.unitPurchaseCost : "";
     return {
-      description: l.description, productId: product?.id ?? null, productLabel: product?.name ?? null,
+      description: l.description,
       businessUnitId: bu?.id ?? null, subBusinessUnitId: sub?.id ?? null, oemId: oem?.id ?? null,
-      quantity: qty, unit: l.unit || product?.unit || "Nos", revenueModel: recurring ? "ARR" : "ONE_TIME", termMonths: term,
+      quantity: qty, unit: l.unit || "Nos", revenueModel: recurring ? "ARR" : "ONE_TIME", termMonths: term,
       unitPurchaseCost: oem?.isOwnIp ? cost : "",
       issues,
     };
@@ -99,13 +95,12 @@ export function matchPrices(raw: z.infer<typeof priceExtractSchema>, lines: { id
 }
 
 /** The instructions the model gets, with the reference lists so it answers in the CRM's own names. */
-export function extractPrompt(kind: "boq" | "prices", ref: { products: { code: string; name: string; oem: string; subBusinessUnit: string; unit: string }[]; oems: string[]; businessUnits: { name: string; subs: string[] }[]; lines?: { lineNo: number; description: string; quantity: string; unit: string }[] }): string {
-  const catalogue = ref.products.slice(0, 400).map((p) => `${p.code} | ${p.name} | ${p.oem} | ${p.subBusinessUnit} | ${p.unit}`).join("\n");
+export function extractPrompt(kind: "boq" | "prices", ref: { oems: string[]; businessUnits: { name: string; subs: string[] }[]; lines?: { lineNo: number; description: string; quantity: string; unit: string }[] }): string {
   const bus = ref.businessUnits.map((b) => `${b.name}: ${b.subs.join(", ")}`).join("\n");
   if (kind === "boq") {
-    return `You read a solution document, bill of quantities, spreadsheet or email for an IT systems integrator and return the sellable line items as JSON: {"lines":[{"description","productCode","oem","businessUnit","subBusinessUnit","quantity","unit","recurring","termMonths","unitPurchaseCost"}],"notes"}.
-Rules: one entry per item the customer buys (hardware, software, licences, services, subscriptions); skip headings, totals, taxes and terms. Use "productCode" only when the item clearly is that catalogue product, else null. Choose "oem", "businessUnit" and "subBusinessUnit" from the lists below (exact names) or null. "quantity" is a number; "unit" like Nos, Users, Devices, Days, Months; "recurring" true for subscriptions and annual services with "termMonths"; "unitPurchaseCost" only if the document states a unit cost, else null. Never invent items. Put anything doubtful in "notes".
-Catalogue (code | name | OEM | Sub BU | unit):\n${catalogue}\nOEMs: ${ref.oems.join(", ")}\nBusiness units and their Sub BUs:\n${bus}`;
+    return `You read a solution document, bill of quantities, spreadsheet or email for an IT systems integrator and return the sellable line items as JSON: {"lines":[{"description","oem","businessUnit","subBusinessUnit","quantity","unit","recurring","termMonths","unitPurchaseCost"}],"notes"}.
+Rules: one entry per item the customer buys (hardware, software, licences, services, subscriptions); skip headings, totals, taxes and terms. "description" is what is sold, short and specific (model, size, capacity). Choose "oem", "businessUnit" and "subBusinessUnit" from the lists below (exact names) or null. "quantity" is a number; "unit" like Nos, Users, Devices, Days, Months; "recurring" true for subscriptions and annual services with "termMonths"; "unitPurchaseCost" only if the document states a unit cost, else null. Never invent items. Put anything doubtful in "notes".
+OEMs: ${ref.oems.join(", ")}\nBusiness units and their Sub BUs:\n${bus}`;
   }
   const lines = (ref.lines ?? []).map((l) => `${l.lineNo} | ${l.description} | ${l.quantity} ${l.unit}`).join("\n");
   return `You read vendor or distributor quotations (PDF, image, spreadsheet or email) for an IT systems integrator and return the unit purchase cost offered for each line of the deal as JSON: {"costs":[{"lineNo","description","unitPurchaseCost","vendor","note"}],"notes"}.

@@ -107,8 +107,8 @@ real state (target met, overdue).
   Every dialog that completes a step asks for whatever is missing inside it (a document, the scope), rather than
   sending the person elsewhere. Steps done on the Lines tab are a link into it, never a dialog.
 - Lines grid (`components/crm/lines-grid.tsx`): the Lines tab for every role, one row per line, 32px controls. A
-  cell is a control when the viewer may change it (a product combobox over the description, stacked BU / Sub BU
-  selects locked once a catalogue product is picked, OEM, quantity · unit, model · term, 28–32px-wide money inputs
+  cell is a control when the viewer may change it (a description input, stacked BU / Sub BU / OEM selects,
+  quantity · unit, model · term, 28–32px-wide money inputs
   right-aligned in tabular figures, the sales method under the price) and plain text otherwise (read-only cells are
   body text with the secondary line in `--muted-foreground`, never a disabled control). Sales sees unit cost,
   unit price, value · GM and a totals row; presales and purchase a line cost instead, never a price. "Add row",

@@ -9,6 +9,7 @@ import { priceFingerprint } from "../../src/domain/approvals";
 import { STAGE_META, type Stage } from "../../src/domain/stages";
 import { fiscalYearOf, fyLabel } from "../../src/domain/fiscal";
 import { PEOPLE } from "./data/people";
+import { LINE_TEMPLATES } from "./data/line-templates";
 
 const DAY = 86_400_000;
 
@@ -114,7 +115,8 @@ export async function seedDemo(db: PrismaClient, ref: Reference, log: (s: string
   log(`Accounts: ${accounts.length}, contacts: ${usedEmails.size}`);
 
   // ── Deals ──
-  const products = ref.products;
+  // One template per Sub BU describes a typical line; the demo walks them all so every Sub BU and OEM appears
+  const products = LINE_TEMPLATES.map((t, i) => ({ id: String(i), name: t.name, bu: t.businessUnit, sub: t.subBusinessUnit, oem: t.oem, revenueModel: t.revenueModel, termMonths: t.termMonths ?? null, listPrice: t.listPrice, standardCost: t.standardCost ?? null, unit: t.unit }));
   const byBu = new Map<string, typeof products>();
   for (const p of products) byBu.set(p.bu, [...(byBu.get(p.bu) ?? []), p]);
   const stages: Stage[] = STAGE_PLAN.flatMap(([s, n]) => Array<Stage>(n).fill(s));
@@ -128,7 +130,7 @@ export async function seedDemo(db: PrismaClient, ref: Reference, log: (s: string
   for (const [i, stage] of r.shuffle(stages).entries()) {
     const account = r.pick(accounts);
     const owner = account.ownerId;
-    // Guarantee every product (hence every Sub BU and OEM) appears: the first lines walk the whole catalogue
+    // Guarantee every template (hence every Sub BU and OEM) appears: the first lines walk the whole list
     const lead = productCursor[i % productCursor.length]!;
     const bu = lead.bu;
     const pool = byBu.get(bu)!;
@@ -150,7 +152,7 @@ export async function seedDemo(db: PrismaClient, ref: Reference, log: (s: string
       const unitPurchaseCost = cost === null ? null : String(cost);
       const revenueModel = p.revenueModel;
       const termMonths = revenueModel === "ARR" ? p.termMonths ?? 12 : null;
-      const base = { productId: p.id, description: p.name, businessUnitId: ref.bus.get(p.bu)!.id, subBusinessUnitId: ref.bus.get(p.bu)!.subs.get(p.sub)!.id, oemId: ref.oems.get(p.oem)!.id, quantity, unit: p.unit, revenueModel, termMonths, unitSalesPrice, unitPurchaseCost, salesMethodId: ownIp ? null : r.pick([...ref.salesMethods.values()]) };
+      const base = { description: p.name, businessUnitId: ref.bus.get(p.bu)!.id, subBusinessUnitId: ref.bus.get(p.bu)!.subs.get(p.sub)!.id, oemId: ref.oems.get(p.oem)!.id, quantity, unit: p.unit, revenueModel, termMonths, unitSalesPrice, unitPurchaseCost, salesMethodId: ownIp ? null : r.pick([...ref.salesMethods.values()]) };
       return { ...base, lineNo: idx + 1, ...deriveLine(base) };
     });
     const roll = rollupDeal(lines);

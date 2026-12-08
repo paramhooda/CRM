@@ -17,7 +17,7 @@ async function addLine(page: Page, fill: () => Promise<void>) {
   await expect(page.getByRole("dialog")).toHaveCount(0);
 }
 
-test("sales creates the deal with three lines (catalogue, custom and recurring)", async ({ page }) => {
+test("sales creates the deal with three lines (third party, own IP and recurring own IP), each an OEM, BU, Sub BU and description", async ({ page }) => {
   await login(page, "rep");
   const account = await createAccount(page, `Lifecycle Corp ${uid()}`);
   await go(page, "/deals/new");
@@ -26,10 +26,13 @@ test("sales creates the deal with three lines (catalogue, custom and recurring)"
   await pickSelect(page, "Customer contact", /Test Contact/);
   await pickSelect(page, "Forecast", "Upside");
 
-  // 1. catalogue product (third party): the product fixes BU, Sub BU and OEM
+  // 1. a third-party server: purchase will cost it
   await addLine(page, async () => {
-    await pickCombobox(page, page.locator("#line-product"), "Dell 2U", /Dell 2U Rack Server/);
-    await expect(page.getByLabel("OEM")).toBeDisabled();
+    await expect(page.locator("#line-product")).toHaveCount(0); // no catalogue: the description says what is sold
+    await page.fill("#line-description", "Dell 2U rack server, 2x Xeon Gold, 512 GB");
+    await pickSelect(page, "Business unit", "IT Infrastructure");
+    await pickSelect(page, "Sub BU", "Server");
+    await pickSelect(page, "OEM", "Dell");
     await page.fill("#line-quantity", "2");
     await page.fill("#line-unitSalesPrice", "1200000");
   });
@@ -42,12 +45,15 @@ test("sales creates the deal with three lines (catalogue, custom and recurring)"
     await expect(page.getByLabel("Sales method")).toBeDisabled();
     await page.fill("#line-unitSalesPrice", "200000");
   });
-  // 3. recurring line from the catalogue
+  // 3. a recurring own-IP cloud line, sized per deal: presales will cost it
   await addLine(page, async () => {
-    await pickCombobox(page, page.locator("#line-product"), "Neon Cloud Virtual", /Neon Cloud Virtual compute pool/);
-    await expect(page.getByRole("radio", { name: "Recurring (ARR)" })).toHaveAttribute("data-state", "on");
+    await page.fill("#line-description", "Neon Cloud virtual compute pool, 64 vCPU / 256 GB");
+    await pickSelect(page, "Business unit", "Cloud");
+    await pickSelect(page, "Sub BU", "Hosting");
+    await pickSelect(page, "OEM", "Neon Cloud");
+    await page.getByRole("radio", { name: "Recurring (ARR)" }).click();
     await page.fill("#line-termMonths", "12");
-    await page.fill("#line-unitSalesPrice", "2000000"); // above the pool's standard cost, so no margin rule trips later
+    await page.fill("#line-unitSalesPrice", "2000000");
   });
   await expect(page.getByRole("row")).toHaveCount(4); // header + 3 lines
   await expect(page.getByText("Value ₹46 L")).toBeVisible();
@@ -101,7 +107,7 @@ test("sales follows the one button: attach the customer's requirement, then Adva
   await expect(page.locator("[data-slot=save-bar]")).toHaveCount(0);
 });
 
-test("presales lands on the deal from My work (opening it starts the request), refines the BOQ and submits it to purchase, never touching a cost or a price", async ({ browser }) => {
+test("presales lands on the deal from My work (opening it starts the request), costs the own-IP lines, refines the BOQ and submits it to purchase, never seeing a price", async ({ browser }) => {
   const { context, page } = await signedIn(browser, "presales");
   await go(page, "/needs-you");
   const row = page.locator("section[aria-label='Open requests']").getByText(dealName).locator("xpath=ancestor::div[contains(@class,'flex-wrap')][1]");
@@ -113,20 +119,22 @@ test("presales lands on the deal from My work (opening it starts the request), r
   // opening the deal started the request (no Start button anywhere) and landed on the lines, where the work is
   await expect(page.getByRole("button", { name: "Start", exact: true })).toHaveCount(0);
   await expect(page.getByRole("tab", { name: /Lines/ })).toHaveAttribute("data-state", "active");
-  // The BOQ is one grid edited in place: the spec is presales'; costs are read-only text (purchase's), prices nowhere
+  // The BOQ is one grid edited in place: the spec is presales'; the own-IP lines take their cost here, the Dell line is purchase's (text), prices nowhere
   const boq = page.getByRole("region", { name: "Lines" });
   await expect(boq.getByText("Bill of quantities")).toBeVisible();
   await expect(boq.locator("[data-slot=lines-grid] thead")).not.toContainText(/price/i);
-  await expect(boq.getByLabel(/^Cost for row/)).toHaveCount(0); // no cost input at all, own IP (the NOC-style FMS line) or not
-  await expect(boq.getByText("No cost")).toHaveCount(2); // the Dell server and the custom own-IP line wait for purchase
-  await expect(boq.getByText("₹15,98,400.00")).toBeVisible(); // the Neon Cloud pool came with its standard cost
+  await expect(boq.getByLabel("Cost for row 1")).toHaveCount(0); // Dell: purchase costs it
+  await expect(boq.getByText("No cost")).toHaveCount(1);
+  await expect(panel(page).getByRole("button", { name: "Submit BOQ" })).toBeDisabled(); // not until the own-IP lines are costed
+  await expect(panel(page).locator("[data-slot=next-reason]")).toHaveText("Enter the cost on 2 own-IP lines first.");
   // purchase's job is nowhere on presales' page
   await expect(page.getByRole("button", { name: /Import vendor quotes|Enter costs/ })).toHaveCount(0);
   await expect(page.locator("[data-slot=save-bar]")).toHaveCount(0);
-  await boq.getByLabel("Unit for row 2", { exact: true }).fill("Lot");
+  await boq.getByLabel("Cost for row 2").fill("120000");
+  await boq.getByLabel("Cost for row 3").fill("1598400");
   // Something changed: the Save bar appears and the panel's step waits for it, so Save and Submit never compete
   const bar = page.locator("[data-slot=save-bar]");
-  await expect(bar).toContainText("1 row changed");
+  await expect(bar).toContainText("2 rows changed");
   await expect(panel(page).getByRole("button", { name: "Submit BOQ" })).toBeDisabled();
   await expect(panel(page).locator("[data-slot=next-reason]")).toHaveText("Save your changes on the Lines tab first.");
   await bar.getByRole("button", { name: "Save" }).click();
@@ -134,8 +142,8 @@ test("presales lands on the deal from My work (opening it starts the request), r
   await expect(bar).toHaveCount(0);
   await panel(page).getByRole("button", { name: "Submit BOQ" }).click();
   await page.fill("#reason", "Sized with the customer: 2 servers, 12 months of compute");
-  // two lines still need a cost, so submitting names the buyer and asks purchase in the same step
-  await expect(page.getByRole("dialog").getByText(/2 lines still need a purchase cost/)).toBeVisible();
+  // the Dell line still needs a cost, so submitting names the buyer and asks purchase in the same step
+  await expect(page.getByRole("dialog").getByText(/1 third-party line still needs a purchase cost/)).toBeVisible();
   await pickSelect(page, "Buyer", "Neeraj Julius");
   await page.getByRole("dialog").getByRole("button", { name: "Submit BOQ and ask purchase" }).click();
   await expect(page.getByText("BOQ submitted and sent to purchase")).toBeVisible();
@@ -152,7 +160,7 @@ test("sales sees purchase has the deal; purchase is told which lines to cost and
   // nothing on the rep: the deal is with purchase
   await expect(rep.page.locator("[data-slot=needs-you]").getByText(dealName)).toHaveCount(0);
   await go(rep.page, dealUrl);
-  await expect(headline(rep.page)).toHaveText("Waiting on purchase (Neeraj Julius): enter the purchase cost on 2 lines and complete pricing");
+  await expect(headline(rep.page)).toHaveText("Waiting on purchase (Neeraj Julius): enter the purchase cost on the remaining line and complete pricing");
   // While purchase prices, sales can still price but not change what is sold: the same grid, quantity as text
   await rep.page.getByRole("tab", { name: /Lines/ }).click();
   await expect(rep.page.getByRole("button", { name: "Add row" })).toHaveCount(0);
@@ -163,18 +171,17 @@ test("sales sees purchase has the deal; purchase is told which lines to cost and
   const buyer = await signedIn(browser, "purchase");
   await go(buyer.page, "/needs-you");
   await buyer.page.locator("section[aria-label='Open requests']").getByText(dealName).locator("xpath=ancestor::div[contains(@class,'flex-wrap')][1]").getByRole("link", { name: "Open deal" }).click();
-  await expect(headline(buyer.page)).toHaveText("Your next step: enter the purchase cost on 2 lines and complete pricing");
-  // Opening the deal started the request and landed on the lines, where only the costs are open; two lines show none
+  await expect(headline(buyer.page)).toHaveText("Your next step: enter the purchase cost on the remaining line and complete pricing");
+  // Opening the deal started the request and landed on the lines, where only the third-party cost is open
   await expect(buyer.page.getByRole("tab", { name: /Lines/ })).toHaveAttribute("data-state", "active");
   const grid = buyer.page.getByRole("region", { name: "Lines" });
   await expect(grid.getByText("Purchase costs")).toBeVisible();
   await expect(grid.getByLabel("Description for row 1")).toHaveCount(0);
   await expect(grid.locator("thead")).not.toContainText(/price/i);
   await expect(grid.getByLabel("Cost for row 1")).toHaveValue("");
-  await expect(grid.getByLabel("Cost for row 2")).toHaveValue(""); // the custom own-IP line: purchase's too
-  await expect(grid.getByLabel("Cost for row 3")).toHaveValue("1598400"); // the catalogue's standard cost, open to purchase
+  await expect(grid.getByLabel(/^Cost for row [23]$/)).toHaveCount(0); // own-IP costs are presales', read-only here
+  await expect(grid.getByText("₹1,20,000.00")).toBeVisible();
   await grid.getByLabel("Cost for row 1").fill("1000000");
-  await grid.getByLabel("Cost for row 2").fill("120000");
   await buyer.page.locator("[data-slot=save-bar]").getByRole("button", { name: "Save" }).click();
   // Every line has a cost now: the message points to the one next step rather than a dialog opening by itself
   const done = buyer.page.locator("[data-sonner-toast]").filter({ hasText: "Costs saved: every line has one" });

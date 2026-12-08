@@ -9,7 +9,7 @@ import { REVENUE_MODEL_LABEL } from "@/lib/labels";
 import { cn } from "@/lib/utils";
 
 export type LineRowData = {
-  id?: string; lineNo?: number; description: string; productLabel?: string | null; businessUnitId: string | null; subBusinessUnitId: string | null; oemId: string | null;
+  id?: string; lineNo?: number; description: string; businessUnitId: string | null; subBusinessUnitId: string | null; oemId: string | null;
   quantity: string; unit: string; revenueModel: "ONE_TIME" | "ARR"; termMonths: number | string | null; unitSalesPrice?: string | null; unitPurchaseCost?: string | null;
   lineValue?: string | null; lineCost?: string | null; expectedGmPct?: string | null; salesMethodId?: string | null; canEdit?: boolean; canDelete?: boolean;
 };
@@ -47,7 +47,7 @@ export function LinesTable({ rows, sales, onEdit, onDelete, totals }: { rows: Li
                   <TableCell className="text-xs text-muted-foreground">{r.lineNo ?? i + 1}</TableCell>
                   <TableCell className="min-w-56">
                     <div className="font-medium">{r.description}</div>
-                    <div className="text-xs text-muted-foreground">{r.productLabel ? `Catalogue · ${r.productLabel}` : "Custom"}{r.salesMethodId && sales ? ` · ${name(L.salesMethods, r.salesMethodId)}` : ""}</div>
+                    {r.salesMethodId && sales && <div className="text-xs text-muted-foreground">{name(L.salesMethods, r.salesMethodId)}</div>}
                   </TableCell>
                   <TableCell className="whitespace-nowrap"><span className="flex items-center gap-1.5">{b && <BuTag name={b.name} colourToken={b.colourToken} />}<span className="text-xs text-muted-foreground">{name(L.subBusinessUnits, r.subBusinessUnitId)}</span></span></TableCell>
                   <TableCell className="whitespace-nowrap">{name(L.oems, r.oemId)}</TableCell>

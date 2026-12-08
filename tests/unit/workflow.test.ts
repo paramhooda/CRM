@@ -5,7 +5,7 @@ import { canUploadDocument, linesView, menuMoves, nextActions, requestBlockers, 
 
 const facts = (p: Partial<DealFacts> = {}): DealFacts => ({
   stage: "QUALIFIED", heldFromStage: null, lastOpenStage: null, needsPresales: true, deleted: false,
-  lineCount: 0, unpricedLines: 0, uncostedLines: 0, thirdPartyLines: 0, presalesDocuments: 0,
+  lineCount: 0, unpricedLines: 0, uncostedLines: 0, thirdPartyLines: 0, uncostedThirdPartyLines: 0, presalesDocuments: 0,
   presalesRequest: null, pricingRequest: null, openPresalesRequest: false, openPricingRequest: false,
   approvalState: "NONE_NEEDED", approvalRules: [], hasPrimaryContact: true, closeDatePast: false, hasPoDocument: false, ...p,
 });
@@ -57,10 +57,10 @@ describe("request rules", () => {
     expect(requestBlockers("presales", facts({ stage: "HOLD" }), rep)[0]).toMatch(/on hold/);
   });
 
-  it("pricing needs a line to cost (third party, or own IP without a cost), no open pricing request, and waits for presales while the BOQ is being built", () => {
+  it("pricing needs lines with a third-party OEM (own-IP costs are presales'), no open pricing request, and waits for presales while the BOQ is being built", () => {
     expect(requestBlockers("pricing", facts(), rep)[0]).toMatch(/Add the lines/);
-    expect(requestBlockers("pricing", facts({ lineCount: 2 }), rep)[0]).toMatch(/own IP and has its cost/);
-    expect(requestBlockers("pricing", facts({ lineCount: 2, uncostedLines: 1 }), rep)).toEqual([]); // a custom own-IP line is purchase's too
+    expect(requestBlockers("pricing", facts({ lineCount: 2 }), rep)[0]).toMatch(/own IP; presales costs those/);
+    expect(requestBlockers("pricing", facts({ lineCount: 2, uncostedLines: 1 }), rep)[0]).toMatch(/own IP/); // an uncosted own-IP line is not purchase's
     expect(requestBlockers("pricing", facts({ lineCount: 2, thirdPartyLines: 1 }), rep)).toEqual([]);
     expect(requestBlockers("pricing", facts({ stage: "NEGOTIATION", lineCount: 2, thirdPartyLines: 1 }), rep)).toEqual([]);
     expect(requestBlockers("pricing", facts({ lineCount: 2, thirdPartyLines: 1, openPricingRequest: true }), rep)[0]).toMatch(/already an open/);
@@ -99,17 +99,19 @@ describe("what's next", () => {
   it("Qualified, resale deal: lines, costs from purchase, prices, approval, proposal", () => {
     const f = facts({ needsPresales: false });
     expect(current(f, rep)).toMatchObject({ action: "ADD_LINES" });
-    expect(current({ ...f, lineCount: 2, thirdPartyLines: 2, uncostedLines: 2, unpricedLines: 2 }, rep)).toMatchObject({ action: "ASK_PRICING" });
-    // an own-IP line without a standard cost goes to purchase like any other; nobody on the sales side costs it
+    expect(current({ ...f, lineCount: 2, thirdPartyLines: 2, uncostedLines: 2, uncostedThirdPartyLines: 2, unpricedLines: 2 }, rep)).toMatchObject({ action: "ASK_PRICING" });
+    // an own-IP line is costed by presales from the configuration they size, never by sales or purchase
     const ownIpOnly = nextActions({ ...f, lineCount: 1, thirdPartyLines: 0, uncostedLines: 1, unpricedLines: 1 }, rep, people);
-    expect(ownIpOnly.steps.find((s) => s.current)).toMatchObject({ action: "ASK_PRICING", owner: "SALES" });
-    expect(ownIpOnly.steps.map((s) => s.owner)).not.toContain("PRESALES");
+    expect(ownIpOnly.steps.find((s) => s.current)).toMatchObject({ key: "own-ip-costs", action: "ENTER_COSTS", owner: "PRESALES", mine: false });
+    expect(ownIpOnly.headline).toMatch(/^Waiting on presales/);
+    expect(ownIpOnly.detail).toMatch(/hand the deal to presales/);
+    expect(current({ ...f, lineCount: 1, thirdPartyLines: 0, uncostedLines: 1, unpricedLines: 1 }, presales)).toMatchObject({ key: "own-ip-costs", mine: true });
     expect(current({ ...f, lineCount: 1, thirdPartyLines: 0, uncostedLines: 0, unpricedLines: 1 }, rep)).toMatchObject({ action: "SET_PRICES" }); // costed own IP: nothing for purchase
-    const asked = { ...f, lineCount: 2, thirdPartyLines: 2, uncostedLines: 2, unpricedLines: 2, openPricingRequest: true, pricingRequest: "REQUESTED" as const };
+    const asked = { ...f, lineCount: 2, thirdPartyLines: 2, uncostedLines: 2, uncostedThirdPartyLines: 2, unpricedLines: 2, openPricingRequest: true, pricingRequest: "REQUESTED" as const };
     expect(nextActions(asked, rep, people)).toMatchObject({ headline: "Waiting on purchase (Neeraj Julius): enter the purchase cost on 2 lines and complete pricing", waitingOn: { party: "PURCHASE", due: "2026-11-25" } });
     expect(nextActions(asked, purchase, people).detail).toMatch(/not opened the deal yet/);
     expect(current({ ...asked, pricingRequest: "IN_PROGRESS" }, purchase)).toMatchObject({ action: "ENTER_COSTS", label: "Enter the purchase cost on 2 lines and complete pricing" });
-    expect(current({ ...asked, pricingRequest: "IN_PROGRESS", uncostedLines: 0 }, purchase)).toMatchObject({ action: "COMPLETE_PRICING" });
+    expect(current({ ...asked, pricingRequest: "IN_PROGRESS", uncostedLines: 0, uncostedThirdPartyLines: 0 }, purchase)).toMatchObject({ action: "COMPLETE_PRICING" });
     const costed = { ...f, lineCount: 2, thirdPartyLines: 2, unpricedLines: 2, pricingRequest: "COMPLETED" as const };
     expect(current(costed, rep)).toMatchObject({ action: "SET_PRICES", label: "Set a sales price on 2 lines" });
     expect(current({ ...costed, unpricedLines: 0, approvalState: "NEEDED" }, rep)).toMatchObject({ action: "ASK_APPROVAL" });
@@ -125,21 +127,21 @@ describe("what's next", () => {
     expect(nextActions(open, presales, people).headline).toBe("Your next step: build the BOQ: add the lines");
     expect(current({ ...open, presalesRequest: "IN_PROGRESS" }, presales)).toMatchObject({ action: "ADD_LINES", label: "Build the BOQ: add the lines" });
     // submitting with uncosted third-party lines hands the deal to purchase
-    expect(current({ ...open, presalesRequest: "IN_PROGRESS", lineCount: 2, thirdPartyLines: 2, uncostedLines: 2, unpricedLines: 2 }, presales)).toMatchObject({ action: "SUBMIT_BOQ", hint: expect.stringMatching(/Hands the deal to purchase/) });
-    expect(current({ ...open, presalesRequest: "IN_PROGRESS", lineCount: 3, thirdPartyLines: 2, uncostedLines: 2, unpricedLines: 3 }, presales)).toMatchObject({ action: "SUBMIT_BOQ" });
-    const submitted = facts({ stage: "BOQ", presalesDocuments: 1, presalesRequest: "SUBMITTED", lineCount: 3, thirdPartyLines: 2, uncostedLines: 2, unpricedLines: 3 });
+    expect(current({ ...open, presalesRequest: "IN_PROGRESS", lineCount: 2, thirdPartyLines: 2, uncostedLines: 2, uncostedThirdPartyLines: 2, unpricedLines: 2 }, presales)).toMatchObject({ action: "SUBMIT_BOQ", hint: expect.stringMatching(/Hands the deal to purchase/) });
+    expect(current({ ...open, presalesRequest: "IN_PROGRESS", lineCount: 3, thirdPartyLines: 2, uncostedLines: 2, uncostedThirdPartyLines: 2, unpricedLines: 3 }, presales)).toMatchObject({ action: "SUBMIT_BOQ" });
+    const submitted = facts({ stage: "BOQ", presalesDocuments: 1, presalesRequest: "SUBMITTED", lineCount: 3, thirdPartyLines: 2, uncostedLines: 2, uncostedThirdPartyLines: 2, unpricedLines: 3 });
     expect(nextActions(submitted, rep, people).headline).toBe("Your next step: ask purchase for prices");
     expect(nextActions(submitted, presalesDone, people).headline).toMatch(/Waiting on sales \(Rakesh Pawar\)/);
     expect(current(facts({ stage: "BOQ", presalesDocuments: 1, presalesRequest: "CANCELLED" }), rep)).toMatchObject({ action: "ASK_PRESALES" });
   });
 
   it("presales and purchase see their own steps and one line for everything sales does, never prices", () => {
-    const boq = facts({ stage: "BOQ", presalesDocuments: 1, openPresalesRequest: true, presalesRequest: "IN_PROGRESS", lineCount: 2, thirdPartyLines: 2, uncostedLines: 2, unpricedLines: 2 });
+    const boq = facts({ stage: "BOQ", presalesDocuments: 1, openPresalesRequest: true, presalesRequest: "IN_PROGRESS", lineCount: 2, thirdPartyLines: 2, uncostedLines: 2, uncostedThirdPartyLines: 2, unpricedLines: 2 });
     const n = nextActions(boq, presales, people);
     expect(n.steps.map((s) => [s.key, s.owner])).toEqual([["lines", "PRESALES"], ["submit-boq", "PRESALES"], ["sales", "SALES"]]);
     expect(n.steps.find((s) => s.key === "submit-boq")!.hint).toMatch(/purchase/);
     expect(JSON.stringify(n)).not.toMatch(/sales price|margin|\bGM\b|approv/i);
-    const pricing = { ...facts({ stage: "BOQ", presalesDocuments: 1, presalesRequest: "SUBMITTED", lineCount: 2, thirdPartyLines: 2, uncostedLines: 1, unpricedLines: 2, approvalState: "NEEDED" }), openPricingRequest: true, pricingRequest: "IN_PROGRESS" as const };
+    const pricing = { ...facts({ stage: "BOQ", presalesDocuments: 1, presalesRequest: "SUBMITTED", lineCount: 2, thirdPartyLines: 2, uncostedLines: 1, uncostedThirdPartyLines: 1, unpricedLines: 2, approvalState: "NEEDED" }), openPricingRequest: true, pricingRequest: "IN_PROGRESS" as const };
     const p = nextActions(pricing, purchase, people);
     expect(p.headline).toBe("Your next step: enter the purchase cost on the remaining line and complete pricing");
     expect(p.steps.map((s) => s.key)).toEqual(["boq", "costs", "sales"]); // the submitted BOQ shows as done

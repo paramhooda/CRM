@@ -95,6 +95,19 @@ export const uniq = (prefix: string) => `${prefix} ${Date.now().toString(36)}${M
 /** A yyyy-mm-dd some days from now, on the business day in India (the app counts "today" in IST). */
 export const isoDate = (daysFromNow: number) => new Date(Date.now() + daysFromNow * 86_400_000 + 330 * 60_000).toISOString().slice(0, 10);
 
+type LookupLists = { businessUnits: { id: string; name: string }[]; subBusinessUnits: { id: string; name: string; businessUnitId: string }[]; oems: { id: string; name: string }[] };
+let lookupCache: Promise<LookupLists> | null = null;
+
+/** A line input by names: there is no catalogue, a line is OEM + business unit + Sub BU + a description. */
+export async function line(c: Client, bu: string, sub: string, oem: string, description: string, extra: Record<string, unknown> = {}): Promise<Record<string, unknown>> {
+  lookupCache ??= c.get<LookupLists>("/lookups").then((r) => expectOk(r));
+  const L = await lookupCache;
+  const b = L.businessUnits.find((x) => x.name === bu)!;
+  const s = L.subBusinessUnits.find((x) => x.businessUnitId === b.id && x.name === sub)!;
+  const o = L.oems.find((x) => x.name === oem)!;
+  return { description, businessUnitId: b.id, subBusinessUnitId: s.id, oemId: o.id, quantity: 1, ...extra };
+}
+
 /** Costs are purchase's: a fixture that needs a costed deal has an admin put the cost on every line without one. */
 export async function costLines<T extends { id: string; version: number; lines: { id: string; unitPurchaseCost: string | null }[] }>(deal: T, cost = "60000"): Promise<T> {
   const admin = await as("admin");

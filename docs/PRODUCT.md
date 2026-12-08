@@ -21,9 +21,9 @@ Provider." "Keep only basic stuff that is required."
 |---|---|---|
 | **Sales** (account manager, deal owner) | Creates accounts, contacts, leads and deals; pulls presales into a deal; asks purchase for pricing; sets sales prices; sends the proposal; closes the deal. "Sending the quotation is the role of the deal owner." | Their own records only. |
 | **Sales Head** (manager) | Everything a sales person does, for their team; reviews pipelines; approves prices when an approval rule applies; can move a deal back a stage or reopen a closed one. | Their team's records (everyone who reports to them, directly or indirectly). A Sales Head with no reports sees every sales person. |
-| **Presales** | "Presales would be required to fill in BOQ." Builds the bill of quantities on deals assigned to them: refines the lines (products, quantities, terms) and can ask purchase for pricing. | Only the deals they are assigned to, and only the technical side: lines, quantities and costs. Never the sales price, margin, forecast, funnel or dashboards. "Their role is not sales or opportunity building." |
+| **Presales** | "Presales would be required to fill in BOQ." Builds the bill of quantities on deals assigned to them: refines the lines (what is sold, quantities, terms) and can ask purchase for pricing. | Only the deals they are assigned to, and only the technical side: lines, quantities and costs. Never the sales price, margin, forecast, funnel or dashboards. "Their role is not sales or opportunity building." |
 | **Purchase** | "Purchase should be notified to get pricing." Enters the purchase price (unit cost) on the lines of deals where a pricing request is assigned to them. | Only those deals, and only lines and costs. Never sales prices, margin, forecast, the funnel or the customer's PO. |
-| **Admin** | Manages users and roles, master data (lookups and the product catalogue), approval rules; sees the audit log and everything else. | Everything. |
+| **Admin** | Manages users and roles, master data (the lookups: business units, Sub BUs, OEMs…), approval rules; sees the audit log and everything else. | Everything. |
 
 Finance is not a user. Closed-won lines are stored so that "later on it is easy to add an API to send billable
 data to finance"; nothing is built for finance now.
@@ -38,12 +38,13 @@ changing the data model.
 - **Lead:** an unqualified enquiry (company, person, source, interest). Converted once into an account, a contact
   and a deal.
 - **Deal (opportunity):** a sale being pursued at an account, owned by one sales person, in exactly one stage.
-- **Line (opportunity line):** one item sold on a deal: a catalogue product or a custom item, with quantity, revenue
-  model, sales price and purchase cost. Every line carries its business unit, Sub BU and OEM, so funnels can be cut
-  "BU wise, category wise, OEM wise, product wise".
+- **Line (opportunity line):** one item sold on a deal: an OEM, a business unit, a Sub BU and a free description
+  ("2U rack server, 2x Xeon Gold"), with quantity, revenue model, sales price and purchase cost. There is no
+  product catalogue: the owner counts servers sold, not 8-core against 16-core servers, so funnels are cut "BU
+  wise, category wise, OEM wise" and the description is for the people on the deal.
 - **Business unit (BU) → Sub BU:** IT Infrastructure, Cloud, Services, Cybersecurity, each with its Sub BUs
   (IT Infrastructure: Server, Storage, Laptop, Desktop, Workstation, Licence, Networking, Others. Cloud: Hosting,
-  Managed Hosting, DRaaS, Colo, Public Cloud, Licence. Services: FMS, NOC, AMC, Professional Services, Backup as a
+  Managed Hosting, DRaaS, Colo, Public Cloud, NOC, Licence. Services: FMS, AMC, Professional Services, Backup as a
   Service. Cybersecurity: SOC, Licence, Compliance.)
 - **OEM:** the vendor of what is sold. Its own list; "OEM is not mapped to BU".
 - **Own IP:** the OEM is Progression or Neon Cloud. "There's no separate field for it." **[inferred]** The OEM
@@ -118,8 +119,8 @@ hand a deal to presales from Qualified), or raised by hand in BOQ when none is o
 or submitted BOQ). Either way the customer's requirement must be on file, as a document presales can see. It names
 the engineer, a due date and the scope. Opening the deal starts it; presales edits the lines and submits it with a short
 summary, naming the buyer when third-party lines still need a cost (the pricing request is raised in the same step).
-Presales lands on the **lines grid** as the bill of quantities: every line a row (catalogue product or custom
-description, BU, Sub BU, OEM, quantity, unit, model, term; costs read-only), rows added by hand or read out of a document,
+Presales lands on the **lines grid** as the bill of quantities: every line a row (description, BU, Sub BU, OEM,
+quantity, unit, model, term, and the cost of own-IP lines), rows added by hand or read out of a document,
 edited in place with one Save for the whole bill, and never a price;
 while it is open the lines belong to presales (the assignee of the open request) and sales cannot change them or ask
 purchase. The deal's *presales owner* is the engineer on the latest request. Whether a deal needs presales is
@@ -131,17 +132,16 @@ open stage (a re-quote in Negotiation is real), once the deal has a line to cost
 still without a cost). Purchase opens it and lands on the lines with only the cost cells open, enters the unit
 purchase cost on every line that has none, by hand or read out of the vendors' quotations, saves, and completes it
 from the one next step the confirmation offers; while it is open nobody but an admin changes what is sold (sales
-may still set prices). **Costs are purchase's alone.** Nobody on the sales side enters one: not sales when creating a
-deal or adding a line (the server refuses it), not presales on the BOQ. An own-IP catalogue line (Progression, Neon
-Cloud: NOC, FMS, AMC, SOC…) arrives with the product's standard cost from the catalogue the moment it is added; a
-custom own-IP line, or a product with no standard cost, is costed by purchase like any other. An admin may set or
-change any cost. **One lines grid for every role; what a cell is depends on the server's whitelist, what the grid
+may still set prices, presales still costs own-IP lines). **Sales never enters a cost** (the server refuses it when
+a deal is created or a line added). Purchase costs every third-party line. An own-IP line (Progression, Neon
+Cloud: cloud hosting, NOC, FMS, AMC, SOC…) depends on the configuration sized for that deal, so the presales
+engineer who sizes it enters its cost on the BOQ, before the BOQ can be submitted; purchase never touches own
+IP. "Purchase prices everything except own IP." An admin may set or change any cost. **One lines grid for every role; what a cell is depends on the server's whitelist, what the grid
 shows on the role, never on what happens to be editable**: a cell is an input when the viewer may change that
 group of fields on that line and plain text otherwise, so the assigned presales engineer sees the BOQ frozen (text
 cells) while purchase is pricing and is never offered "Import vendor quotes" (the assigned buyer's tool, an admin
 may stand in); presales and purchase never see a price, a value or a margin; sales sees cost read-only, price, value
-and GM with the totals, and the catalogue list price pre-fills a new line's price. Presales sees purchase's costs
-read-only. "Sales will add pricing per product after getting prices from Purchase."
+and GM with the totals. Presales sees purchase's costs read-only. "Sales will add pricing per product after getting prices from Purchase."
 
 Only one presales request and one pricing request can be open on a deal at a time. Either can be cancelled or
 reassigned by the person who raised it or a manager. Presales and purchase see their open requests, overdue first,
@@ -150,8 +150,8 @@ to come online and see what work they have to do. They don't need to see any fan
 
 ## 6. Lines and money
 
-- A deal has one or more lines. A line is a catalogue product (which fixes BU, Sub BU and OEM) or a custom item
-  with those three chosen by hand.
+- A deal has one or more lines. A line is an OEM, a business unit, a Sub BU and a free description; there is no
+  product catalogue to pick from.
 - Per line: quantity, unit, revenue model, term in months (ARR only), unit sales price, unit purchase cost, sales
   method (non-own-IP only), and *last updated*.
 - Line value: one-time = quantity × unit price; ARR = quantity × unit price (annual) × term / 12.
@@ -250,9 +250,7 @@ line saying what is left to do. They do not see the funnel.
 
 Admins maintain: users and roles (and who reports to whom), business units, Sub BUs (with the *needs presales*
 flag), OEMs (with the *Own IP* flag), lead sources, segments, industries, loss reasons, document kinds, sales
-methods, the product catalogue (code, name, BU, Sub BU, OEM, unit, revenue model, default term, list price, standard
-cost, HSN/SAC; the seed starts it with one or two products per Sub BU and never overwrites the admin's changes),
-approval rules, the reporting line (who reports to whom; a team lead is a Sales Head: edited per person under
+methods, approval rules, the reporting line (who reports to whom; a team lead is a Sales Head: edited per person under
 Users, or as a whole on the **Team structure** page, a tree of the sales heads and their teams with each person's
 "Reports to" changed in place, presales and purchase listed without a line) and the
 variable-pay **target cards**. Lookup values are deactivated, never deleted, so history keeps its meaning. Changes show
@@ -283,8 +281,8 @@ Every permission is enforced on the server on every route; hiding a button is ne
 | Accounts, contacts, leads | all | team | own | read, on assigned deals | read, on assigned deals |
 | Deals: read | all | team | own | assigned, technical view | assigned, technical view |
 | Deals: create, edit header, stage moves, prices | ✓ | team | own | – | – |
-| Lines: products, quantities, model, term | ✓ | team | own | assigned, while open | – |
-| Lines: purchase cost | ✓ | – | – | – | assigned, every line |
+| Lines: what is sold, quantities, model, term | ✓ | team | own | assigned, while open | – |
+| Lines: purchase cost | ✓ | – | – | own-IP lines, while assigned | assigned, third-party lines |
 | Back a stage, reopen, delete | ✓ | team | own | – | – |
 | Restore | ✓ | – | – | – | – |
 | Presales / pricing requests | ✓ | team | own deals | submit (assignee, names the buyer) / raise pricing while assigned | complete (assignee) |
@@ -333,7 +331,7 @@ against spreadsheet formula injection). **[inferred]** Native .xlsx is not produ
   Submit BOQ and the proposal email offer "Draft with AI" (written from the deal's lines and documents, never
   prices), sales roles get a one-click plain-English deal brief for a pipeline call, and documents are read into the
   deal: "Import from document" on the lines grid turns a solution document, BOQ sheet, quote or email (PDF, Excel,
-  CSV, .eml or a screenshot) into proposed lines matched to the catalogue, BU, Sub BU and OEM; "Import vendor
+  CSV, .eml or a screenshot) into proposed lines matched to the BU, Sub BU and OEM lists; "Import vendor
   quotes" (the assigned buyer's tool) reads one or more vendor quotations into unit costs per line (the lowest of
   several vendors wins). Every import is shown for review with what to check, ticked rows go into the grid, and nothing is
   saved until the person saves the grid. Off without a key: admins

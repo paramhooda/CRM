@@ -26,6 +26,7 @@ export const BUSINESS_UNITS: { name: string; code: string; colourToken: string; 
       { name: "DRaaS", needsPresales: true },
       { name: "Colo", needsPresales: true },
       { name: "Public Cloud", needsPresales: true },
+      { name: "NOC", needsPresales: true },
       { name: "Licence", needsPresales: false },
     ],
   },
@@ -35,7 +36,6 @@ export const BUSINESS_UNITS: { name: string; code: string; colourToken: string; 
     colourToken: "bu-services",
     subBusinessUnits: [
       { name: "FMS", needsPresales: true },
-      { name: "NOC", needsPresales: true },
       { name: "AMC", needsPresales: true },
       { name: "Professional Services", needsPresales: true },
       { name: "Backup as a Service", needsPresales: true },
@@ -53,7 +53,7 @@ export const BUSINESS_UNITS: { name: string; code: string; colourToken: string; 
   },
 ];
 
-/** Own IP: Progression and Neon Cloud. The third-party OEMs are the ones the catalogue uses; admins add the rest. */
+/** Own IP: Progression and Neon Cloud. Admins add further third-party OEMs under Master data. */
 export const OEMS: { name: string; isOwnIp: boolean }[] = [
   { name: "Progression", isOwnIp: true },
   { name: "Neon Cloud", isOwnIp: true },

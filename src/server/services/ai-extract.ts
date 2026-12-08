@@ -49,7 +49,7 @@ async function toParts(files: File[]): Promise<ContentPart[]> {
 
 /**
  * Reads line items (kind "boq") or vendor prices (kind "prices") out of uploaded documents with the assistant and
- * matches them to the catalogue or the deal's lines. Nothing is written: the grid shows the result for review.
+ * matches them to the lookups or the deal's lines. Nothing is written: the grid shows the result for review.
  */
 export async function extractFromFiles(actor: Actor, dealId: string, kind: ExtractKind, files: File[], requestId: string) {
   void requestId;
@@ -61,15 +61,13 @@ export async function extractFromFiles(actor: Actor, dealId: string, kind: Extra
   if (files.length > MAX_FILES) throw new ValidationError(`Up to ${MAX_FILES} files at a time.`, { files: "Too many." });
   if (!(await aiEnabled())) return complete({ system: "", user: "", maxTokens: 0 }); // throws AI_OFF
   throttle(actor.id);
-  const [products, businessUnits, subBusinessUnits, oems] = await Promise.all([
-    db.product.findMany({ where: { deletedAt: null, isActive: true }, select: { id: true, code: true, name: true, unit: true, revenueModel: true, defaultTermMonths: true, businessUnitId: true, subBusinessUnitId: true, oemId: true, oem: { select: { name: true } }, subBusinessUnit: { select: { name: true } } }, orderBy: { name: "asc" } }),
+  const [businessUnits, subBusinessUnits, oems] = await Promise.all([
     db.businessUnit.findMany({ where: { isActive: true }, select: { id: true, name: true } }),
     db.subBusinessUnit.findMany({ where: { isActive: true }, select: { id: true, name: true, businessUnitId: true } }),
     db.oem.findMany({ where: { isActive: true }, select: { id: true, name: true, isOwnIp: true } }),
   ]);
   const parts = await toParts(files);
   const system = extractPrompt(kind, {
-    products: products.map((p) => ({ code: p.code, name: p.name, oem: p.oem.name, subBusinessUnit: p.subBusinessUnit.name, unit: p.unit })),
     oems: oems.map((o) => o.name),
     businessUnits: businessUnits.map((b) => ({ name: b.name, subs: subBusinessUnits.filter((s) => s.businessUnitId === b.id).map((s) => s.name) })),
     lines: deal.lines.map((l) => ({ lineNo: l.lineNo, description: l.description, quantity: l.quantity.toString(), unit: l.unit })),
@@ -78,7 +76,7 @@ export async function extractFromFiles(actor: Actor, dealId: string, kind: Extra
   if (kind === "boq") {
     const parsed = boqExtractSchema.safeParse(answer);
     if (!parsed.success) throw new ValidationError("The assistant's answer did not fit; try again or add the lines by hand.");
-    return { kind, lines: matchBoqLines(parsed.data, { products, businessUnits, subBusinessUnits, oems }), notes: parsed.data.notes ?? null, files: files.map((f) => f.name) };
+    return { kind, lines: matchBoqLines(parsed.data, { businessUnits, subBusinessUnits, oems }), notes: parsed.data.notes ?? null, files: files.map((f) => f.name) };
   }
   const parsed = priceExtractSchema.safeParse(answer);
   if (!parsed.success) throw new ValidationError("The assistant's answer did not fit; try again or enter the costs by hand.");

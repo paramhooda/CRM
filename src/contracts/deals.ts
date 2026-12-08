@@ -8,7 +8,6 @@ const quantity = z.union([z.number(), z.string()]).transform(String).pipe(z.stri
 
 export const lineInputSchema = z.object({
   id: uuid.optional(),
-  productId: optionalUuid,
   description: trimmed(300, 1).optional().default(""),
   businessUnitId: uuid.optional(),
   subBusinessUnitId: uuid.optional(),

@@ -1,5 +1,5 @@
 import { beforeAll, describe, it } from "vitest";
-import { Client, as, expectError, expectOk, isoDate, uniq } from "./helpers";
+import { Client, as, expectError, expectOk, isoDate, line, uniq } from "./helpers";
 
 type Deal = { id: string; version: number; lines: { id: string }[] };
 
@@ -16,10 +16,10 @@ const sheet = () => new File(["Item,Qty\nLaptop,10"], "boq.csv", { type: "text/c
 
 beforeAll(async () => {
   [rep, admin] = await Promise.all([as("rep"), as("admin")]);
-  const laptopId = expectOk(await rep.get<{ rows: { id: string }[] }>("/products?q=Lenovo%20Business%20laptop,%20Core%20i5")).rows[0]!.id;
+  const laptop = await line(rep, "IT Infrastructure", "Laptop", "Lenovo", "Lenovo Business laptop, Core i5");
   const accountId = expectOk(await rep.post<{ id: string }>("/accounts", { name: uniq("Extract Co"), city: "Pune", state: "Maharashtra" })).id;
   const contactId = expectOk(await rep.post<{ id: string }>("/contacts", { accountId, firstName: "Ravi", lastName: "Nair", email: `ravi.${Date.now()}@example.com` })).id;
-  dealId = expectOk(await rep.post<Deal>("/deals", { name: uniq("Extract deal"), accountId, primaryContactId: contactId, expectedCloseDate: isoDate(30), lines: [{ productId: laptopId, quantity: 10 }] })).id;
+  dealId = expectOk(await rep.post<Deal>("/deals", { name: uniq("Extract deal"), accountId, primaryContactId: contactId, expectedCloseDate: isoDate(30), lines: [{ ...laptop, quantity: 10 }] })).id;
   // the test server has no assistant key: every well-formed call ends in AI_OFF, after the checks below
   expectOk(await admin.put("/admin/settings/ai", { apiKey: "", model: "" }));
 });

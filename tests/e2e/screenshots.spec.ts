@@ -86,7 +86,6 @@ test("admin", async ({ page }) => {
   await shoot(page, "admin", "users", "/admin/users");
   await shoot(page, "admin", "master-data", "/admin/lookups");
   await shoot(page, "admin", "master-data-oems", "/admin/lookups/oems");
-  await shoot(page, "admin", "products", "/admin/products");
   await shoot(page, "admin", "approval-rules", "/admin/approval-rules");
   await shoot(page, "admin", "targets", "/targets");
   await shoot(page, "admin", "audit-log", "/admin/audit");

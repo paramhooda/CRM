@@ -17,7 +17,7 @@ All tables have UUID primary keys, timestamps in UTC, money as decimal(16,2) in 
 | [`loss_reasons`](#lossreasons) | Why a deal was lost or dropped. Required when closing as lost or dropped. |
 | [`document_kinds`](#documentkinds) | Kind of file attached to a deal (Customer RFP, SoW, Solution document, Supplier quote, Customer PO, Proposal, Other). |
 | [`sales_methods`](#salesmethods) | How a third-party line is bought: B2B, MoQ or Stock. Not used for own-IP lines. |
-| [`products`](#products) | The product catalogue. A product fixes the business unit, Sub BU and OEM of a deal line. |
+| [`products`](#products) | Retired: the product catalogue of earlier versions, kept for the history of old lines. Lines are described in free text with their OEM, business unit and Sub BU; nothing reads or writes this table any more. |
 | [`users`](#users) | A person who uses the CRM. Users are deactivated, never deleted. |
 | [`auth_identities`](#authidentities) | A way a user signs in. One row per provider; the password hash lives here for PASSWORD. |
 | [`sessions`](#sessions) | A signed-in browser session. The cookie holds a random token; only its hash is stored. |
@@ -27,7 +27,7 @@ All tables have UUID primary keys, timestamps in UTC, money as decimal(16,2) in 
 | [`contacts`](#contacts) | A person at an account. |
 | [`leads`](#leads) | An unqualified enquiry. Converted once into an account, a contact and a deal. |
 | [`deals`](#deals) | A sale being pursued at an account. Value, cost, margin and the primary BU/OEM are derived from its lines. |
-| [`deal_lines`](#deallines) | One item sold on a deal: a catalogue product or a custom item, with quantity, price and cost. |
+| [`deal_lines`](#deallines) | One item sold on a deal: OEM, business unit, Sub BU and a free description, with quantity, price and cost. |
 | [`deal_stage_history`](#dealstagehistory) | Every stage change of a deal, for time-in-stage reporting. |
 | [`audit_log`](#auditlog) | Who changed what and when, with the old and new value. |
 | [`presales_requests`](#presalesrequests) | Sales asking presales to build the BOQ for a deal. |
@@ -176,7 +176,7 @@ How a third-party line is bought: B2B, MoQ or Stock. Not used for own-IP lines.
 
 ## products
 
-The product catalogue. A product fixes the business unit, Sub BU and OEM of a deal line.
+Retired: the product catalogue of earlier versions, kept for the history of old lines. Lines are described in free text with their OEM, business unit and Sub BU; nothing reads or writes this table any more.
 
 | Column | Type | Required | Meaning | Notes |
 |---|---|---|---|---|
@@ -190,7 +190,7 @@ The product catalogue. A product fixes the business unit, Sub BU and OEM of a de
 | `revenue_model` | enum RevenueModel | yes | Default revenue model for lines of this product. Allowed values: `ONE_TIME`, `ARR`. | default ONE_TIME) @map("revenue_model" |
 | `default_term_months` | integer | no | Default term in months for ARR products. |  |
 | `list_price` | decimal (Decimal(16, 2)) | no | Indicative list price per unit (annual for ARR), INR. |  |
-| `standard_cost` | decimal (Decimal(16, 2)) | no | Standard cost per unit, INR: the purchase cost an own-IP line takes when it is added (purchase or an admin may change it). |  |
+| `standard_cost` | decimal (Decimal(16, 2)) | no | Retired with the catalogue. |  |
 | `hsn_sac` | text | no | GST classification code. |  |
 | `is_active` | boolean | yes |  | default true) @map("is_active" |
 | `created_by_id` | text (Uuid) | no |  |  |
@@ -446,14 +446,14 @@ Indexes: (ownerId, stage), (stage, expectedCloseDate), (accountId), (primaryBusi
 
 ## deal_lines
 
-One item sold on a deal: a catalogue product or a custom item, with quantity, price and cost.
+One item sold on a deal: OEM, business unit, Sub BU and a free description, with quantity, price and cost.
 
 | Column | Type | Required | Meaning | Notes |
 |---|---|---|---|---|
 | `id` | text (Uuid) | yes |  | primary key, default dbgenerated("gen_random_uuid()" |
 | `deal_id` | text (Uuid) | yes |  |  |
 | `line_no` | integer | yes | Position on the deal, 1-based, unique per deal. |  |
-| `product_id` | text (Uuid) | no | The catalogue product, or null for a custom item. |  |
+| `product_id` | text (Uuid) | no | Retired: the catalogue product of lines created by earlier versions; always null now. |  |
 | `description` | text | yes |  |  |
 | `business_unit_id` | text (Uuid) | yes |  |  |
 | `sub_business_unit_id` | text (Uuid) | yes |  |  |
@@ -463,7 +463,7 @@ One item sold on a deal: a catalogue product or a custom item, with quantity, pr
 | `revenue_model` | enum RevenueModel | yes |  Allowed values: `ONE_TIME`, `ARR`. | default ONE_TIME) @map("revenue_model" |
 | `term_months` | integer | no | Term in months; required for ARR lines. |  |
 | `unit_sales_price` | decimal (Decimal(16, 2)) | no | Sales price per unit (annual for ARR), INR. Set by sales. |  |
-| `unit_purchase_cost` | decimal (Decimal(16, 2)) | no | Purchase cost per unit (annual for ARR), INR. Set by purchase (an admin may); own-IP catalogue lines start at the product's standard cost. |  |
+| `unit_purchase_cost` | decimal (Decimal(16, 2)) | no | Purchase cost per unit (annual for ARR), INR. Third-party lines: set by purchase; own-IP lines: by presales on the BOQ (an admin may set either). |  |
 | `cost_set_by_id` | text (Uuid) | no |  |  |
 | `cost_set_at` | timestamp (UTC) (Timestamptz(6)) | no |  |  |
 | `sales_method_id` | text (Uuid) | no | B2B, MoQ or Stock; null for own-IP lines. |  |

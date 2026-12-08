@@ -145,6 +145,15 @@ server still refuses a loop or a manager who is not a Sales Head or Admin, and t
 own report), sales people without a manager under "Not in a team", and presales and purchase listed without a
 line. The purchase manager is Neeraj Julius in the seed and the demo sign-ins.
 
+**No product catalogue, eleventh round**: "I only want to know how many servers I sold, not how many 16-core or
+8-core servers." A line is now an OEM, a business unit, a Sub BU and a free description typed by presales or sales;
+the catalogue, its admin page, routes, seed, product combobox, list-price pre-fill, standard cost and the "by
+product" cut are gone (the `products` table and `deal_lines.product_id` stay in the database for old history,
+unused). NOC moved from Services to Cloud. Costs follow the owner's rule "purchase prices everything except own
+IP": purchase costs third-party lines through the pricing request; an own-IP line's cost depends on the
+configuration sized for that deal, so the presales engineer enters it on the BOQ and cannot submit the BOQ until
+every own-IP line has one; sales never costs; the assistant's document import matches OEM, BU and Sub BU by name.
+
 ## 2. Decisions and assumptions
 
 Taken with the owner during the build:

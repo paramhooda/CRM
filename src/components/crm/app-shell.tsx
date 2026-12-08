@@ -3,7 +3,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useTheme } from "next-themes";
-import { Briefcase, Building2, CheckSquare, ClipboardList, Contact, Home, KeyRound, ListTodo, LogOut, Moon, Network, Package, PanelLeftClose, PanelLeftOpen, Plus, ScrollText, Search, Settings2, ShieldCheck, SlidersHorizontal, Sun, Target, Users, UserSquare2, type LucideIcon } from "lucide-react";
+import { Briefcase, Building2, CheckSquare, ClipboardList, Contact, Home, KeyRound, ListTodo, LogOut, Moon, Network, PanelLeftClose, PanelLeftOpen, Plus, ScrollText, Search, Settings2, ShieldCheck, SlidersHorizontal, Sun, Target, Users, UserSquare2, type LucideIcon } from "lucide-react";
 import { Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarRail, SidebarTrigger, useSidebar } from "@/components/ui/sidebar";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
@@ -41,7 +41,6 @@ function navFor(role: string, pendingApprovals: number, needsYou: number): { mai
         { href: "/admin/users", label: "Users", icon: Users },
         { href: "/admin/team", label: "Team structure", icon: Network },
         { href: "/admin/lookups", label: "Master data", icon: Settings2 },
-        { href: "/admin/products", label: "Products", icon: Package },
         { href: "/admin/approval-rules", label: "Approval rules", icon: ShieldCheck },
         { href: "/targets", label: "Targets", icon: Target },
         { href: "/admin/audit", label: "Audit log", icon: ScrollText },
@@ -57,7 +56,6 @@ const SEARCHABLE: { href: string; label: string }[] = [
   { href: "/accounts", label: "accounts" },
   { href: "/contacts", label: "contacts" },
   { href: "/leads", label: "leads" },
-  { href: "/admin/products", label: "products" },
 ];
 const searchTarget = (pathname: string) => SEARCHABLE.find((s) => pathname === s.href || pathname.startsWith(s.href + "/")) ?? SEARCHABLE[0]!;
 

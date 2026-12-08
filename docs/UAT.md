@@ -1,8 +1,8 @@
 # Running Progression CRM for UAT
 
 One Linux server with Docker runs the whole thing: a Postgres container and the app container. The app migrates
-the database on every start and seeds it once, when it is empty: lookups, the product catalogue, the Progression
-people and the two example approval rules (switched off). No demo accounts, contacts or deals.
+the database on every start and seeds it once, when it is empty: the lookups (business units, Sub BUs, OEMs…), the
+Progression people and the two example approval rules (switched off). No demo accounts, contacts or deals.
 
 ## 1. Server
 
@@ -48,8 +48,8 @@ and their teams, presales and purchase), each with the temporary password and a 
 2. Admin → Users: deactivate anyone who should not have access, fix names and titles, add people who are
    missing (New user sets a temporary password and the same forced change). Admin → Team structure shows the
    sales heads and their teams as a tree; change who a person reports to there.
-3. Admin → Master data: the lookups and the catalogue are the owner's to extend and reprice. Own-IP products
-   carry a standard cost; purchase costs everything else.
+3. Admin → Master data: business units, Sub BUs and OEMs are the owner's to extend. A deal line is an OEM, a BU,
+   a Sub BU and a description; purchase costs third-party lines, presales costs own-IP lines on the BOQ.
 4. Tell each tester their email and the temporary password. Ten wrong passwords lock an account for 15 minutes;
    an admin can reset a password from Admin → Users.
 
