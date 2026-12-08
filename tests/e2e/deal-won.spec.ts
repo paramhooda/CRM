@@ -49,7 +49,7 @@ test("sales creates the deal with three lines (third party, own IP and recurring
   await addLine(page, async () => {
     await page.fill("#line-description", "Neon Cloud virtual compute pool, 64 vCPU / 256 GB");
     await pickSelect(page, "Business unit", "Cloud");
-    await pickSelect(page, "Sub BU", "Hosting");
+    await pickSelect(page, "Sub BU", /^Hosting$/);
     await pickSelect(page, "OEM", "Neon Cloud");
     await page.getByRole("radio", { name: "Recurring (ARR)" }).click();
     await page.fill("#line-termMonths", "12");
